@@ -32,6 +32,7 @@ import type { Theme } from "@/lib/theme";
 import {
   createAcousticWallTextures,
   createContactShadowTexture,
+  createDoorFloorGlowTexture,
   createDoorwaySignTexture,
   createDrapeTexture,
   createFloorTextures,
@@ -48,6 +49,12 @@ export interface ScreenRect {
   height: number;
 }
 
+export interface MatrixScreenAnchor {
+  x: number;
+  y: number;
+  presence: number;
+}
+
 export interface StudioHallwayHandle {
   stepSlot: (direction: 1 | -1) => void;
   focusById: (id: string) => void;
@@ -60,9 +67,12 @@ interface StudioHallway3DProps {
   initialAngle: number | null;
   reducedMotion: boolean;
   isOverlayOpen: boolean;
+  matrixActive: boolean;
   onFocusChange: (anchor: HallwayAnchor | null, pillPos: { x: number; y: number } | null) => void;
   onActivateAnchor: (anchor: HallwayAnchor, rect: ScreenRect) => void;
   onAngleChange: (th: number) => void;
+  onHoverChange?: (anchor: HallwayAnchor | null) => void;
+  onMatrixScreenPos?: (pos: MatrixScreenAnchor | null) => void;
   onReady: () => void;
 }
 
@@ -91,28 +101,40 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
       initialAngle,
       reducedMotion,
       isOverlayOpen,
+      matrixActive,
       onFocusChange,
       onActivateAnchor,
       onAngleChange,
+      onHoverChange,
+      onMatrixScreenPos,
       onReady,
     },
     ref,
   ) {
     const mountRef = useRef<HTMLDivElement>(null);
 
-    // Keep latest props in refs so the Three.js instance mounts once and never resets on HUD updates.
     const callbacksRef = useRef({
       onFocusChange,
       onActivateAnchor,
       onAngleChange,
+      onHoverChange,
+      onMatrixScreenPos,
       onReady,
     });
-    callbacksRef.current = { onFocusChange, onActivateAnchor, onAngleChange, onReady };
+    callbacksRef.current = {
+      onFocusChange,
+      onActivateAnchor,
+      onAngleChange,
+      onHoverChange,
+      onMatrixScreenPos,
+      onReady,
+    };
 
-    const flagsRef = useRef({ reducedMotion, isOverlayOpen });
-    flagsRef.current = { reducedMotion, isOverlayOpen };
+    const flagsRef = useRef({ reducedMotion, isOverlayOpen, matrixActive });
+    flagsRef.current = { reducedMotion, isOverlayOpen, matrixActive };
 
     const themeApplyRef = useRef<((nextTheme: Theme) => void) | null>(null);
+    const wakeRenderRef = useRef<(() => void) | null>(null);
     const apiRef = useRef<StudioHallwayHandle>({
       stepSlot: () => {},
       focusById: () => {},
@@ -127,10 +149,13 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
       getCurrentAngle: () => apiRef.current.getCurrentAngle(),
     }));
 
-    // Live-sync 3D studio lighting, outside sky, drapes, and shafts when device/user theme changes.
     useEffect(() => {
       themeApplyRef.current?.(theme);
     }, [theme]);
+
+    useEffect(() => {
+      wakeRenderRef.current?.();
+    }, [matrixActive]);
 
     useEffect(() => {
       const container = mountRef.current;
@@ -149,16 +174,19 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
       });
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.08;
+      renderer.toneMappingExposure = 1.12;
       renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
-      renderer.setSize(container.clientWidth || window.innerWidth, container.clientHeight || window.innerHeight);
+      renderer.setSize(
+        container.clientWidth || window.innerWidth,
+        container.clientHeight || window.innerHeight,
+      );
       container.innerHTML = "";
       container.appendChild(renderer.domElement);
 
       const scene = new THREE.Scene();
       const palette = getStudioPalette(theme);
       scene.background = new THREE.Color(palette.bgHex);
-      scene.fog = new THREE.Fog(palette.fogHex, 12, 48);
+      scene.fog = new THREE.Fog(palette.fogHex, 14, 52);
 
       const pmrem = new THREE.PMREMGenerator(renderer);
       const roomEnv = new RoomEnvironment();
@@ -171,11 +199,16 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
       const width = container.clientWidth || window.innerWidth;
       const height = container.clientHeight || window.innerHeight;
       let isPortraitSmall = isSmallScreenViewport(width, height) && height > width;
-      const camera = new THREE.PerspectiveCamera(width >= height ? 56 : 70, width / height, 0.05, 100);
+      const camera = new THREE.PerspectiveCamera(
+        width >= height ? 56 : 70,
+        width / height,
+        0.05,
+        100,
+      );
 
       const maxAniso = renderer.capabilities.getMaxAnisotropy();
 
-      // Lighting rig (balanced warm/cool contrast + window directional sun/moon + studio sconces)
+      // Cinematic Pixar-style 3-point & studio cove lighting rig
       const hemiLight = new THREE.HemisphereLight(
         palette.hemiSky,
         palette.hemiGround,
@@ -184,29 +217,35 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
       scene.add(hemiLight);
 
       const sunLight = new THREE.DirectionalLight(palette.sunColor, palette.sunIntensity);
-      sunLight.position.set(16, 9, 8);
+      sunLight.position.set(18, 10, 9);
       scene.add(sunLight);
 
+      const rimFillLight = new THREE.DirectionalLight(0x9bc4ff, 0.42);
+      rimFillLight.position.set(-14, 7, -12);
+      scene.add(rimFillLight);
+
       const sconceLights: THREE.PointLight[] = [];
-      for (let i = 0; i < 4; i++) {
-        const ang = (i * Math.PI) / 2 + 0.35;
-        const pl = new THREE.PointLight(palette.sconceColor, palette.sconceIntensity, 24, 1.4);
-        pl.position.set(15.1 * Math.cos(ang), 4.6, 15.1 * Math.sin(ang));
+      for (let i = 0; i < 6; i++) {
+        const ang = (i * Math.PI) / 3 + 0.25;
+        const pl = new THREE.PointLight(palette.sconceColor, palette.sconceIntensity, 24, 1.35);
+        pl.position.set(15.1 * Math.cos(ang), 4.65, 15.1 * Math.sin(ang));
         scene.add(pl);
         sconceLights.push(pl);
       }
 
-      // Procedural PBR materials
+      // Satin Clearcoat Hardwood Studio Floor (Pixar PBR surface)
       const floorTextures = createFloorTextures(maxAniso);
       track(floorTextures.map);
       track(floorTextures.roughnessMap);
       const floorMat = track(
-        new THREE.MeshStandardMaterial({
+        new THREE.MeshPhysicalMaterial({
           color: palette.floorTint,
           map: floorTextures.map,
           roughnessMap: floorTextures.roughnessMap,
-          roughness: 0.42,
-          metalness: 0.06,
+          roughness: 0.36,
+          metalness: 0.05,
+          clearcoat: 0.46,
+          clearcoatRoughness: 0.24,
         }),
       );
 
@@ -219,8 +258,8 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
           color: palette.wallTint,
           map: wallTextures.map,
           bumpMap: wallTextures.bumpMap,
-          bumpScale: 0.035,
-          roughness: 0.78,
+          bumpScale: 0.04,
+          roughness: 0.74,
           metalness: 0.04,
           side: THREE.BackSide,
         }),
@@ -231,8 +270,8 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
           color: palette.pillarTint,
           map: wallTextures.map,
           bumpMap: wallTextures.bumpMap,
-          bumpScale: 0.03,
-          roughness: 0.72,
+          bumpScale: 0.036,
+          roughness: 0.7,
           metalness: 0.04,
           side: THREE.FrontSide,
         }),
@@ -241,25 +280,39 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
       const ceilingMat = track(
         new THREE.MeshStandardMaterial({
           color: palette.ceilingHex,
-          roughness: 0.88,
-          metalness: 0.02,
+          roughness: 0.85,
+          metalness: 0.03,
           side: THREE.BackSide,
         }),
       );
 
       const trimMat = track(
-        new THREE.MeshStandardMaterial({
+        new THREE.MeshPhysicalMaterial({
           color: palette.trimHex,
-          roughness: 0.28,
-          metalness: 0.72,
+          roughness: 0.24,
+          metalness: 0.78,
+          clearcoat: 0.4,
+          clearcoatRoughness: 0.2,
         }),
       );
 
       const walnutMat = track(
-        new THREE.MeshStandardMaterial({
-          color: 0x2c221b,
-          roughness: 0.52,
+        new THREE.MeshPhysicalMaterial({
+          color: 0x31251d,
+          roughness: 0.44,
           metalness: 0.08,
+          clearcoat: 0.3,
+          clearcoatRoughness: 0.35,
+        }),
+      );
+
+      const coveEmissiveMat = track(
+        new THREE.MeshStandardMaterial({
+          color: palette.coveEmissive,
+          emissive: palette.coveEmissive,
+          emissiveIntensity: palette.coveIntensity,
+          roughness: 0.3,
+          metalness: 0.1,
         }),
       );
 
@@ -277,13 +330,91 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
 
       // Inner studio cylinder wall
       const innerGeo = track(
-        new THREE.CylinderGeometry(HALLWAY_R_INNER, HALLWAY_R_INNER, HALLWAY_WALL_HEIGHT, 96, 1, true),
+        new THREE.CylinderGeometry(
+          HALLWAY_R_INNER,
+          HALLWAY_R_INNER,
+          HALLWAY_WALL_HEIGHT,
+          96,
+          1,
+          true,
+        ),
       );
       const innerWallMesh = new THREE.Mesh(innerGeo, innerWallMat);
       innerWallMesh.position.y = HALLWAY_WALL_HEIGHT / 2;
       scene.add(innerWallMesh);
 
-      // Outer studio cylinder wall segmented around the 6 REAL open window bays!
+      // Architectural Baseboards & Glowing Ceiling Coves along curved corridor
+      const innerBaseGeo = track(
+        new THREE.CylinderGeometry(
+          HALLWAY_R_INNER + 0.04,
+          HALLWAY_R_INNER + 0.04,
+          0.22,
+          96,
+          1,
+          true,
+        ),
+      );
+      const innerBase = new THREE.Mesh(innerBaseGeo, walnutMat);
+      innerBase.position.y = 0.11;
+      scene.add(innerBase);
+
+      const outerBaseGeo = track(
+        new THREE.CylinderGeometry(
+          HALLWAY_R_OUTER - 0.04,
+          HALLWAY_R_OUTER - 0.04,
+          0.22,
+          96,
+          1,
+          true,
+        ),
+      );
+      const outerBaseMat = track(
+        new THREE.MeshPhysicalMaterial({
+          color: 0x31251d,
+          roughness: 0.44,
+          metalness: 0.08,
+          side: THREE.BackSide,
+        }),
+      );
+      const outerBase = new THREE.Mesh(outerBaseGeo, outerBaseMat);
+      outerBase.position.y = 0.11;
+      scene.add(outerBase);
+
+      const innerCoveGeo = track(new THREE.TorusGeometry(HALLWAY_R_INNER + 0.14, 0.035, 8, 96));
+      const innerCove = new THREE.Mesh(innerCoveGeo, coveEmissiveMat);
+      innerCove.rotation.x = Math.PI / 2;
+      innerCove.position.y = HALLWAY_WALL_HEIGHT - 0.14;
+      scene.add(innerCove);
+
+      const outerCoveGeo = track(new THREE.TorusGeometry(HALLWAY_R_OUTER - 0.14, 0.035, 8, 96));
+      const outerCove = new THREE.Mesh(outerCoveGeo, coveEmissiveMat);
+      outerCove.rotation.x = Math.PI / 2;
+      outerCove.position.y = HALLWAY_WALL_HEIGHT - 0.14;
+      scene.add(outerCove);
+
+      // Curved overhead acoustic timber ceiling ribs + studio downlights (Pixar architectural cadence)
+      const ribLen = HALLWAY_R_OUTER - HALLWAY_R_INNER + 0.08;
+      const ribMidR = (HALLWAY_R_INNER + HALLWAY_R_OUTER) * 0.5;
+      const ribGeo = track(new THREE.BoxGeometry(ribLen, 0.22, 0.18));
+      const ribCapGeo = track(new THREE.BoxGeometry(1.1, 0.05, 0.09));
+      for (let i = 0; i < 24; i++) {
+        const ang = (i * Math.PI * 2) / 24;
+        const ribGroup = new THREE.Group();
+        ribGroup.position.set(
+          ribMidR * Math.cos(ang),
+          HALLWAY_WALL_HEIGHT - 0.12,
+          ribMidR * Math.sin(ang),
+        );
+        ribGroup.rotation.y = -ang;
+        const rib = new THREE.Mesh(ribGeo, walnutMat);
+        ribGroup.add(rib);
+        const lamp = new THREE.Mesh(ribCapGeo, coveEmissiveMat);
+        lamp.position.y = -0.12;
+        ribGroup.add(lamp);
+        scene.add(ribGroup);
+      }
+
+      // Outer studio cylinder wall segmented around the 6 REAL open window bays
       const sortedWindows = [...STUDIO_WINDOWS].sort((a, b) => a.angle - b.angle);
       const halfWinAngularWidth = Math.atan2(sortedWindows[0].width / 2, HALLWAY_R_OUTER);
 
@@ -313,12 +444,15 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
       for (let i = 0; i < sortedWindows.length; i++) {
         const win = sortedWindows[i];
         const nextWin = sortedWindows[(i + 1) % sortedWindows.length];
-        const nextAngle = i === sortedWindows.length - 1 ? nextWin.angle + Math.PI * 2 : nextWin.angle;
+        const nextAngle =
+          i === sortedWindows.length - 1 ? nextWin.angle + Math.PI * 2 : nextWin.angle;
 
-        // Solid full-height outer wall arc between this window and the next
-        addWallArc(win.angle + halfWinAngularWidth, nextAngle - halfWinAngularWidth, 0, HALLWAY_WALL_HEIGHT);
-
-        // Sill wall below window and header wall above window
+        addWallArc(
+          win.angle + halfWinAngularWidth,
+          nextAngle - halfWinAngularWidth,
+          0,
+          HALLWAY_WALL_HEIGHT,
+        );
         addWallArc(win.angle - halfWinAngularWidth, win.angle + halfWinAngularWidth, 0, win.sillY);
         addWallArc(
           win.angle - halfWinAngularWidth,
@@ -352,16 +486,31 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
       exteriorSkyMesh.position.y = 3.2;
       scene.add(exteriorSkyMesh);
 
-      // Shared textures for drapes, shafts, contact shadows
+      // Shared textures for drapes (MeshPhysicalMaterial sheen!), sheer veil, shafts, floor glows
       const drapeTex = track(createDrapeTexture(maxAniso));
       const drapeMat = track(
-        new THREE.MeshStandardMaterial({
+        new THREE.MeshPhysicalMaterial({
           color: palette.drapeTint,
           map: drapeTex,
           emissive: palette.drapeEmissive,
           emissiveIntensity: palette.drapeEmissiveIntensity,
-          roughness: 0.88,
+          roughness: 0.82,
           metalness: 0.0,
+          sheen: 0.85,
+          sheenRoughness: 0.55,
+          sheenColor: new THREE.Color(palette.drapeSheenColor),
+          side: THREE.DoubleSide,
+        }),
+      );
+
+      const sheerMat = track(
+        new THREE.MeshPhysicalMaterial({
+          color: 0xffffff,
+          transparent: true,
+          opacity: 0.16,
+          roughness: 0.72,
+          sheen: 0.6,
+          depthWrite: false,
           side: THREE.DoubleSide,
         }),
       );
@@ -369,10 +518,10 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
       const glassMat = track(
         new THREE.MeshPhysicalMaterial({
           color: 0xffffff,
-          roughness: 0.06,
-          metalness: 0.05,
+          roughness: 0.05,
+          metalness: 0.04,
           transparent: true,
-          opacity: 0.14,
+          opacity: 0.13,
           depthWrite: false,
         }),
       );
@@ -409,10 +558,12 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
         new THREE.MeshBasicMaterial({
           map: contactShadowTex,
           transparent: true,
-          opacity: 0.42,
+          opacity: 0.44,
           depthWrite: false,
         }),
       );
+
+      const doorGlowTex = track(createDoorFloorGlowTexture());
 
       // Build 6 Open Architectural Window Bays with White Drapes + Frame View Ambience
       interface DrapeRig {
@@ -422,17 +573,18 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
       }
       const drapeRigs: DrapeRig[] = [];
 
-      const sillGeo = track(new THREE.BoxGeometry(2.82, 0.1, 0.44));
-      const jambGeo = track(new THREE.BoxGeometry(0.11, 3.16, 0.32));
-      const lintelGeo = track(new THREE.BoxGeometry(2.82, 0.12, 0.34));
+      const sillGeo = track(new THREE.BoxGeometry(2.86, 0.11, 0.48));
+      const jambGeo = track(new THREE.BoxGeometry(0.12, 3.18, 0.36));
+      const lintelGeo = track(new THREE.BoxGeometry(2.86, 0.13, 0.38));
       const mullionVGeo = track(new THREE.BoxGeometry(0.035, 3.06, 0.05));
       const mullionHGeo = track(new THREE.BoxGeometry(2.55, 0.035, 0.05));
-      const rodGeo = track(new THREE.CylinderGeometry(0.022, 0.022, 3.18, 12));
-      const finialGeo = track(new THREE.SphereGeometry(0.045, 10, 10));
-      const ringGeo = track(new THREE.TorusGeometry(0.034, 0.008, 6, 12));
+      const rodGeo = track(new THREE.CylinderGeometry(0.024, 0.024, 3.22, 12));
+      const finialGeo = track(new THREE.SphereGeometry(0.046, 10, 10));
+      const ringGeo = track(new THREE.TorusGeometry(0.035, 0.008, 6, 12));
       const glassGeo = track(new THREE.PlaneGeometry(2.55, 3.1));
-      const shaftGeo = track(new THREE.PlaneGeometry(2.45, 4.4));
-      const poolGeo = track(new THREE.PlaneGeometry(2.75, 4.1));
+      const sheerGeo = track(new THREE.PlaneGeometry(2.45, 3.24));
+      const shaftGeo = track(new THREE.PlaneGeometry(2.55, 4.6));
+      const poolGeo = track(new THREE.PlaneGeometry(2.85, 4.2));
 
       for (let wIdx = 0; wIdx < STUDIO_WINDOWS.length; wIdx++) {
         const win = STUDIO_WINDOWS[wIdx];
@@ -444,9 +596,8 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
 
         const midY = win.sillY + win.height / 2;
 
-        // Casing: Sill, Jambs, Lintel, Mullions
         const sill = new THREE.Mesh(sillGeo, trimMat);
-        sill.position.set(0, win.sillY - 0.02, 0.08);
+        sill.position.set(0, win.sillY - 0.02, 0.1);
         group.add(sill);
 
         const leftJamb = new THREE.Mesh(jambGeo, walnutMat);
@@ -469,43 +620,47 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
         mH.position.set(0, win.sillY + win.height * 0.68, -0.02);
         group.add(mH);
 
-        // Glass pane
         const glass = new THREE.Mesh(glassGeo, glassMat);
         glass.position.set(0, midY, -0.04);
         glass.renderOrder = 2;
         group.add(glass);
 
-        // Curtain rod + finials + rings
-        const rodY = win.sillY + win.height + 0.16;
+        // Translucent sheer inner veil behind outer linen drapes
+        const sheer = new THREE.Mesh(sheerGeo, sheerMat);
+        sheer.position.set(0, midY - 0.02, 0.12);
+        sheer.renderOrder = 2;
+        group.add(sheer);
+
+        const rodY = win.sillY + win.height + 0.17;
         const rod = new THREE.Mesh(rodGeo, trimMat);
         rod.rotation.z = Math.PI / 2;
-        rod.position.set(0, rodY, 0.24);
+        rod.position.set(0, rodY, 0.25);
         group.add(rod);
 
         for (const sideSign of [-1, 1]) {
           const finial = new THREE.Mesh(finialGeo, trimMat);
-          finial.position.set(sideSign * 1.62, rodY, 0.24);
+          finial.position.set(sideSign * 1.64, rodY, 0.25);
           group.add(finial);
         }
 
-        // White Drapes (Left & Right pleated panels)
+        // White Pleated Linen Drapes
         for (const sideSign of [-1, 1]) {
-          const drapeW = 0.72;
-          const drapeH = win.height + 0.26;
+          const drapeW = 0.76;
+          const drapeH = win.height + 0.28;
           const drapeGeo = track(new THREE.PlaneGeometry(drapeW, drapeH, 14, 6));
           const posAttr = drapeGeo.attributes.position as THREE.BufferAttribute;
           const baseZ = new Float32Array(posAttr.count);
           for (let v = 0; v < posAttr.count; v++) {
             const vx = posAttr.getX(v);
             const u = (vx + drapeW / 2) / drapeW;
-            const pleatZ = Math.sin(u * Math.PI * 7) * 0.055;
+            const pleatZ = Math.sin(u * Math.PI * 7) * 0.06;
             posAttr.setZ(v, pleatZ);
             baseZ[v] = pleatZ;
           }
           drapeGeo.computeVertexNormals();
 
           const drape = new THREE.Mesh(drapeGeo, drapeMat);
-          drape.position.set(sideSign * (win.width / 2 - 0.12), midY - 0.02, 0.24);
+          drape.position.set(sideSign * (win.width / 2 - 0.11), midY - 0.02, 0.25);
           group.add(drape);
           drapeRigs.push({ mesh: drape, baseZ, phase: wIdx * 1.1 + sideSign * 0.5 });
 
@@ -514,22 +669,21 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
             ring.position.set(
               sideSign * (win.width / 2 - 0.36) + r * 0.16 * sideSign,
               rodY - 0.01,
-              0.24,
+              0.25,
             );
             ring.rotation.y = Math.PI / 2;
             group.add(ring);
           }
         }
 
-        // Frame View Ambience: Angled light shaft + floor light pool
         const shaft = new THREE.Mesh(shaftGeo, shaftMat);
-        shaft.position.set(0, 1.48, 1.55);
+        shaft.position.set(0, 1.5, 1.58);
         shaft.rotation.x = -Math.PI / 3.1;
         shaft.renderOrder = 3;
         group.add(shaft);
 
         const pool = new THREE.Mesh(poolGeo, poolMat);
-        pool.position.set(0, 0.018, 2.05);
+        pool.position.set(0, 0.018, 2.08);
         pool.rotation.x = -Math.PI / 2;
         pool.renderOrder = 1;
         group.add(pool);
@@ -537,12 +691,9 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
         scene.add(group);
       }
 
-      // Interactive Raycast Targets & Projected Anchors
+      // Interactive Raycast Targets, Projected Anchors & Hover/Focus Animation Rigs
       const interactables: THREE.Mesh[] = [];
-      const anchorMetaMap = new Map<
-        string,
-        { anchor: HallwayAnchor; planeMesh: THREE.Mesh; ringMat?: THREE.MeshStandardMaterial }
-      >();
+      const anchorMetaMap = new Map<string, { anchor: HallwayAnchor; planeMesh: THREE.Mesh }>();
       const doorwaySignEntries: Array<{
         doorway: StudioDoorway;
         material: THREE.MeshBasicMaterial;
@@ -552,17 +703,40 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
         material: THREE.MeshBasicMaterial;
       }> = [];
 
-      // Doorways to Rooms (Multi-part architectural studio doorways)
-      const doorJambGeo = track(new THREE.BoxGeometry(0.14, 2.66, 0.26));
-      const doorHeaderGeo = track(new THREE.BoxGeometry(1.78, 0.18, 0.28));
+      interface DoorAnimRig {
+        id: string;
+        interactiveGroup: THREE.Group;
+        leafPivot: THREE.Group;
+        portalMat: THREE.MeshBasicMaterial;
+        sconceMat: THREE.MeshStandardMaterial;
+        floorGlowMat: THREE.MeshBasicMaterial;
+        hoverAmt: number;
+        focusAmt: number;
+      }
+      const doorAnimRigs: DoorAnimRig[] = [];
+
+      interface FrameAnimRig {
+        id: string;
+        interactiveGroup: THREE.Group;
+        bezelMat: THREE.MeshPhysicalMaterial;
+        hoverAmt: number;
+        focusAmt: number;
+      }
+      const frameAnimRigs: FrameAnimRig[] = [];
+
+      // Doorways to Rooms (Multi-part sculpted architectural studio doorways with hover depth & glow)
+      const doorJambGeo = track(new THREE.BoxGeometry(0.15, 2.68, 0.28));
+      const doorHeaderGeo = track(new THREE.BoxGeometry(1.82, 0.18, 0.3));
       const doorPanelGeo = track(new THREE.BoxGeometry(1.26, 2.48, 0.07));
+      const doorKickGeo = track(new THREE.BoxGeometry(1.24, 0.2, 0.08));
       const doorGlassGeo = track(new THREE.PlaneGeometry(0.28, 1.42));
-      const doorHandleGeo = track(new THREE.BoxGeometry(0.16, 0.035, 0.06));
-      const doorSillStripGeo = track(new THREE.BoxGeometry(1.62, 0.025, 0.34));
-      const doorSconceGeo = track(new THREE.BoxGeometry(0.95, 0.05, 0.16));
-      const doorPortalGeo = track(new THREE.PlaneGeometry(1.42, 2.52));
-      const doorSignGeo = track(new THREE.PlaneGeometry(1.48, 0.55));
-      const doorHitGeo = track(new THREE.BoxGeometry(1.78, 3.1, 0.4));
+      const doorHandleGeo = track(new THREE.BoxGeometry(0.16, 0.036, 0.07));
+      const doorSillStripGeo = track(new THREE.BoxGeometry(1.68, 0.026, 0.36));
+      const doorSconceGeo = track(new THREE.BoxGeometry(1.04, 0.055, 0.18));
+      const doorPortalGeo = track(new THREE.PlaneGeometry(1.44, 2.54));
+      const doorFloorGlowGeo = track(new THREE.PlaneGeometry(2.2, 2.2));
+      const doorSignGeo = track(new THREE.PlaneGeometry(1.52, 0.56));
+      const doorHitGeo = track(new THREE.BoxGeometry(1.82, 3.15, 0.45));
 
       for (const doorway of STUDIO_DOORWAYS) {
         const group = new THREE.Group();
@@ -576,82 +750,121 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
           group.lookAt(2 * dx, 0, 2 * dz);
         }
 
-        // Recessed portal glow representing the interior room beyond
-        const portalMat = track(
-          new THREE.MeshBasicMaterial({
-            color: doorway.accentHex,
-            transparent: true,
-            opacity: 0.24,
-          }),
-        );
-        const portalMesh = new THREE.Mesh(doorPortalGeo, portalMat);
-        portalMesh.position.set(0, 1.28, 0.01);
-        group.add(portalMesh);
-
-        // Door jambs + header lintel + floor brass threshold
+        // Fixed outer door jambs & threshold
         const jambL = new THREE.Mesh(doorJambGeo, walnutMat);
-        jambL.position.set(-0.78, 1.33, 0.08);
+        jambL.position.set(-0.78, 1.34, 0.08);
         group.add(jambL);
 
         const jambR = new THREE.Mesh(doorJambGeo, walnutMat);
-        jambR.position.set(0.78, 1.33, 0.08);
+        jambR.position.set(0.78, 1.34, 0.08);
         group.add(jambR);
 
         const header = new THREE.Mesh(doorHeaderGeo, trimMat);
-        header.position.set(0, 2.71, 0.09);
+        header.position.set(0, 2.72, 0.09);
         group.add(header);
 
         const threshold = new THREE.Mesh(doorSillStripGeo, trimMat);
         threshold.position.set(0, 0.016, 0.1);
         group.add(threshold);
 
-        // Acoustic studio door leaf slightly ajar (+0.26 rad)
+        // Contact shadow & room-accent floor spill glow
+        const cShadow = new THREE.Mesh(track(new THREE.PlaneGeometry(2.2, 1.25)), contactShadowMat);
+        cShadow.rotation.x = -Math.PI / 2;
+        cShadow.position.set(0, 0.014, 0.36);
+        group.add(cShadow);
+
+        const floorGlowMat = track(
+          new THREE.MeshBasicMaterial({
+            color: doorway.accentHex,
+            map: doorGlowTex,
+            transparent: true,
+            opacity: 0.16,
+            depthWrite: false,
+            blending: THREE.AdditiveBlending,
+          }),
+        );
+        const floorGlow = new THREE.Mesh(doorFloorGlowGeo, floorGlowMat);
+        floorGlow.rotation.x = -Math.PI / 2;
+        floorGlow.position.set(0, 0.02, 0.95);
+        floorGlow.renderOrder = 1;
+        group.add(floorGlow);
+
+        // Interactive depth-shift group (shifts slightly toward visitor & boosts glow on hover/focus)
+        const interactiveGroup = new THREE.Group();
+        group.add(interactiveGroup);
+
+        const portalMat = track(
+          new THREE.MeshBasicMaterial({
+            color: doorway.accentHex,
+            transparent: true,
+            opacity: 0.25,
+          }),
+        );
+        const portalMesh = new THREE.Mesh(doorPortalGeo, portalMat);
+        portalMesh.position.set(0, 1.28, 0.02);
+        interactiveGroup.add(portalMesh);
+
         const leafPivot = new THREE.Group();
-        leafPivot.position.set(-0.64, 1.26, 0.05);
-        leafPivot.rotation.y = 0.26;
+        leafPivot.position.set(-0.64, 1.26, 0.06);
+        leafPivot.rotation.y = 0.22;
+
         const doorLeaf = new THREE.Mesh(doorPanelGeo, walnutMat);
         doorLeaf.position.set(0.63, 0, 0);
         leafPivot.add(doorLeaf);
 
+        const kickplate = new THREE.Mesh(doorKickGeo, trimMat);
+        kickplate.position.set(0.63, -1.12, 0.01);
+        leafPivot.add(kickplate);
+
         const visionSlit = new THREE.Mesh(doorGlassGeo, portalMat);
-        visionSlit.position.set(0.86, 0.12, 0.04);
+        visionSlit.position.set(0.86, 0.14, 0.042);
         leafPivot.add(visionSlit);
 
         const handle = new THREE.Mesh(doorHandleGeo, trimMat);
-        handle.position.set(1.12, -0.05, 0.06);
+        handle.position.set(1.12, -0.04, 0.065);
         leafPivot.add(handle);
-        group.add(leafPivot);
+        interactiveGroup.add(leafPivot);
 
-        // Overhead studio sconce bar + doorway placard
-        const sconce = new THREE.Mesh(doorSconceGeo, trimMat);
-        sconce.position.set(0, 2.86, 0.2);
-        group.add(sconce);
+        const sconceMat = track(
+          new THREE.MeshStandardMaterial({
+            color: doorway.accentHex,
+            emissive: doorway.accentHex,
+            emissiveIntensity: 0.42,
+            roughness: 0.28,
+            metalness: 0.7,
+          }),
+        );
+        const sconce = new THREE.Mesh(doorSconceGeo, sconceMat);
+        sconce.position.set(0, 2.88, 0.2);
+        interactiveGroup.add(sconce);
 
         const signTex = track(createDoorwaySignTexture(doorway, theme, maxAniso));
         const signMat = track(new THREE.MeshBasicMaterial({ map: signTex }));
         doorwaySignEntries.push({ doorway, material: signMat });
         const signMesh = new THREE.Mesh(doorSignGeo, signMat);
-        signMesh.position.set(0, 3.28, 0.09);
-        group.add(signMesh);
-
-        // Contact shadow grounding
-        const cShadow = new THREE.Mesh(
-          track(new THREE.PlaneGeometry(2.1, 1.2)),
-          contactShadowMat,
-        );
-        cShadow.rotation.x = -Math.PI / 2;
-        cShadow.position.set(0, 0.014, 0.35);
-        group.add(cShadow);
+        signMesh.position.set(0, 3.3, 0.1);
+        interactiveGroup.add(signMesh);
 
         // Raycast proxy
         const hitMesh = new THREE.Mesh(
           doorHitGeo,
           track(new THREE.MeshBasicMaterial({ visible: false })),
         );
-        hitMesh.position.set(0, 1.65, 0.14);
+        hitMesh.position.set(0, 1.65, 0.16);
         hitMesh.userData.anchorId = doorway.id;
         group.add(hitMesh);
         interactables.push(hitMesh);
+
+        doorAnimRigs.push({
+          id: doorway.id,
+          interactiveGroup,
+          leafPivot,
+          portalMat,
+          sconceMat,
+          floorGlowMat,
+          hoverAmt: 0,
+          focusAmt: 0,
+        });
 
         anchorMetaMap.set(doorway.id, { anchor: doorway, planeMesh: portalMesh });
         scene.add(group);
@@ -660,11 +873,19 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
       // Reserved Wall Image Plaques (scheduled for Hall of Music Icons redesign)
       const texLoader = new THREE.TextureLoader();
       const loadedTextures = new Map<string, THREE.Texture>();
-      const frameBoxGeo = track(new THREE.BoxGeometry(HALLWAY_FRAME_W + 0.09, HALLWAY_FRAME_H + 0.09, 0.06));
-      const matPlaneGeo = track(new THREE.PlaneGeometry(HALLWAY_FRAME_W + 0.02, HALLWAY_FRAME_H + 0.02));
-      const artPlaneGeo = track(new THREE.PlaneGeometry(HALLWAY_FRAME_W - 0.1, HALLWAY_FRAME_H - 0.1));
+      const frameBoxGeo = track(
+        new THREE.BoxGeometry(HALLWAY_FRAME_W + 0.09, HALLWAY_FRAME_H + 0.09, 0.06),
+      );
+      const matPlaneGeo = track(
+        new THREE.PlaneGeometry(HALLWAY_FRAME_W + 0.02, HALLWAY_FRAME_H + 0.02),
+      );
+      const artPlaneGeo = track(
+        new THREE.PlaneGeometry(HALLWAY_FRAME_W - 0.1, HALLWAY_FRAME_H - 0.1),
+      );
       const labelPlaneGeo = track(new THREE.PlaneGeometry(0.95, 0.33));
-      const shadowPlaneGeo = track(new THREE.PlaneGeometry(HALLWAY_FRAME_W * 1.28, HALLWAY_FRAME_H * 1.2));
+      const shadowPlaneGeo = track(
+        new THREE.PlaneGeometry(HALLWAY_FRAME_W * 1.28, HALLWAY_FRAME_H * 1.2),
+      );
 
       const frameBackingMat = track(
         new THREE.MeshStandardMaterial({ color: 0xf4eee4, roughness: 0.9, metalness: 0.0 }),
@@ -686,18 +907,31 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
         dropShadow.position.set(0.04, HALLWAY_FRAME_Y - 0.05, 0.01);
         group.add(dropShadow);
 
-        const bezel = new THREE.Mesh(frameBoxGeo, trimMat);
+        const interactiveGroup = new THREE.Group();
+        group.add(interactiveGroup);
+
+        const bezelMat = track(
+          new THREE.MeshPhysicalMaterial({
+            color: palette.trimHex,
+            emissive: 0xffffff,
+            emissiveIntensity: 0.0,
+            roughness: 0.25,
+            metalness: 0.78,
+            clearcoat: 0.45,
+          }),
+        );
+        const bezel = new THREE.Mesh(frameBoxGeo, bezelMat);
         bezel.position.set(0, HALLWAY_FRAME_Y, 0.045);
-        group.add(bezel);
+        interactiveGroup.add(bezel);
 
         const matBoard = new THREE.Mesh(matPlaneGeo, frameBackingMat);
         matBoard.position.set(0, HALLWAY_FRAME_Y, 0.077);
-        group.add(matBoard);
+        interactiveGroup.add(matBoard);
 
         const artMat = track(
           new THREE.MeshStandardMaterial({
             color: 0xffffff,
-            roughness: 0.58,
+            roughness: 0.56,
             metalness: 0.04,
           }),
         );
@@ -718,23 +952,201 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
         const artMesh = new THREE.Mesh(artPlaneGeo, artMat);
         artMesh.position.set(0, HALLWAY_FRAME_Y, 0.082);
         artMesh.userData.anchorId = frame.id;
-        group.add(artMesh);
+        interactiveGroup.add(artMesh);
         interactables.push(artMesh);
 
         const labelTex = track(createWallLabelTexture(frame, theme, maxAniso));
-        const labelMat = track(
-          new THREE.MeshBasicMaterial({ map: labelTex, transparent: true }),
-        );
+        const labelMat = track(new THREE.MeshBasicMaterial({ map: labelTex, transparent: true }));
         wallLabelEntries.push({ frame, material: labelMat });
         const labelMesh = new THREE.Mesh(labelPlaneGeo, labelMat);
-        labelMesh.position.set(-HALLWAY_FRAME_W / 2 + 0.475, HALLWAY_FRAME_Y - HALLWAY_FRAME_H / 2 - 0.28, 0.02);
+        labelMesh.position.set(
+          -HALLWAY_FRAME_W / 2 + 0.475,
+          HALLWAY_FRAME_Y - HALLWAY_FRAME_H / 2 - 0.28,
+          0.02,
+        );
         group.add(labelMesh);
+
+        frameAnimRigs.push({
+          id: frame.id,
+          interactiveGroup,
+          bezelMat,
+          hoverAmt: 0,
+          focusAmt: 0,
+        });
 
         anchorMetaMap.set(frame.id, { anchor: frame, planeMesh: artMesh });
         scene.add(group);
       }
 
-      // Live Theme Update Hook (updates materials/sky/lights cleanly without recreating scene)
+      // =========================================================================
+      // 3D CGI MATRIX AI COMPANION ("Call The Matrix")
+      // Floats down from studio air, walks/glides alongside user, floats away.
+      // =========================================================================
+      const matrixBotGroup = new THREE.Group();
+      matrixBotGroup.visible = false;
+      scene.add(matrixBotGroup);
+
+      const botArmorMat = track(
+        new THREE.MeshPhysicalMaterial({
+          color: 0x161922,
+          roughness: 0.2,
+          metalness: 0.85,
+          clearcoat: 0.9,
+          clearcoatRoughness: 0.12,
+        }),
+      );
+      const botGoldMat = track(
+        new THREE.MeshPhysicalMaterial({
+          color: 0xffffff,
+          roughness: 0.2,
+          metalness: 0.85,
+          clearcoat: 0.8,
+        }),
+      );
+      const botVisorMat = track(
+        new THREE.MeshBasicMaterial({
+          color: 0x5ff2ff,
+        }),
+      );
+      const botCoreMat = track(
+        new THREE.MeshStandardMaterial({
+          color: 0x72f5ff,
+          emissive: 0x4de6ff,
+          emissiveIntensity: 1.85,
+          roughness: 0.15,
+        }),
+      );
+      const botHaloMat = track(
+        new THREE.MeshBasicMaterial({
+          color: 0xffffff,
+          transparent: true,
+          opacity: 0.88,
+        }),
+      );
+
+      // Bot torso & chest core
+      const botBodyGroup = new THREE.Group();
+      matrixBotGroup.add(botBodyGroup);
+
+      const torsoMesh = new THREE.Mesh(
+        track(new THREE.CapsuleGeometry(0.18, 0.26, 8, 16)),
+        botArmorMat,
+      );
+      botBodyGroup.add(torsoMesh);
+
+      const chestRing = new THREE.Mesh(
+        track(new THREE.TorusGeometry(0.085, 0.016, 10, 24)),
+        botGoldMat,
+      );
+      chestRing.position.set(0, 0.04, 0.175);
+      botBodyGroup.add(chestRing);
+
+      const chestCore = new THREE.Mesh(track(new THREE.SphereGeometry(0.056, 14, 14)), botCoreMat);
+      chestCore.position.set(0, 0.04, 0.165);
+      botBodyGroup.add(chestCore);
+
+      // Head & glowing cyber-visor
+      const headGroup = new THREE.Group();
+      headGroup.position.set(0, 0.38, 0.02);
+      botBodyGroup.add(headGroup);
+
+      const headShell = new THREE.Mesh(track(new THREE.SphereGeometry(0.16, 18, 16)), botArmorMat);
+      headShell.scale.set(1.06, 0.92, 1.0);
+      headGroup.add(headShell);
+
+      const visor = new THREE.Mesh(track(new THREE.BoxGeometry(0.22, 0.048, 0.06)), botVisorMat);
+      visor.position.set(0, 0.01, 0.135);
+      headGroup.add(visor);
+
+      const earL = new THREE.Mesh(
+        track(new THREE.CylinderGeometry(0.036, 0.036, 0.05, 12)),
+        botGoldMat,
+      );
+      earL.rotation.z = Math.PI / 2;
+      earL.position.set(-0.17, 0.02, 0);
+      headGroup.add(earL);
+
+      const earR = new THREE.Mesh(
+        track(new THREE.CylinderGeometry(0.036, 0.036, 0.05, 12)),
+        botGoldMat,
+      );
+      earR.rotation.z = Math.PI / 2;
+      earR.position.set(0.17, 0.02, 0);
+      headGroup.add(earR);
+
+      // Shoulder pauldrons & floating hand pods
+      const armL = new THREE.Mesh(
+        track(new THREE.CapsuleGeometry(0.048, 0.16, 6, 12)),
+        botArmorMat,
+      );
+      armL.position.set(-0.26, -0.02, 0.03);
+      armL.rotation.z = 0.22;
+      botBodyGroup.add(armL);
+
+      const armR = new THREE.Mesh(
+        track(new THREE.CapsuleGeometry(0.048, 0.16, 6, 12)),
+        botArmorMat,
+      );
+      armR.position.set(0.26, -0.02, 0.03);
+      armR.rotation.z = -0.22;
+      botBodyGroup.add(armR);
+
+      // Articulated walking/striding leg-pods
+      const legL = new THREE.Group();
+      legL.position.set(-0.09, -0.24, 0);
+      const legLMesh = new THREE.Mesh(
+        track(new THREE.CapsuleGeometry(0.05, 0.22, 6, 12)),
+        botArmorMat,
+      );
+      legLMesh.position.y = -0.14;
+      const footL = new THREE.Mesh(track(new THREE.BoxGeometry(0.09, 0.045, 0.14)), botGoldMat);
+      footL.position.set(0, -0.27, 0.03);
+      legL.add(legLMesh, footL);
+      botBodyGroup.add(legL);
+
+      const legR = new THREE.Group();
+      legR.position.set(0.09, -0.24, 0);
+      const legRMesh = new THREE.Mesh(
+        track(new THREE.CapsuleGeometry(0.05, 0.22, 6, 12)),
+        botArmorMat,
+      );
+      legRMesh.position.y = -0.14;
+      const footR = new THREE.Mesh(track(new THREE.BoxGeometry(0.09, 0.045, 0.14)), botGoldMat);
+      footR.position.set(0, -0.27, 0.03);
+      legR.add(legRMesh, footR);
+      botBodyGroup.add(legR);
+
+      // Gyroscopic CGI halo rings
+      const gyroRing1 = new THREE.Mesh(
+        track(new THREE.TorusGeometry(0.36, 0.011, 8, 36)),
+        botHaloMat,
+      );
+      gyroRing1.rotation.x = Math.PI / 2.3;
+      botBodyGroup.add(gyroRing1);
+
+      const gyroRing2 = new THREE.Mesh(
+        track(new THREE.TorusGeometry(0.42, 0.008, 8, 36)),
+        botVisorMat,
+      );
+      gyroRing2.rotation.x = -Math.PI / 2.6;
+      gyroRing2.rotation.y = 0.4;
+      botBodyGroup.add(gyroRing2);
+
+      const botPointLight = new THREE.PointLight(0x6af0ff, 1.4, 5.5, 1.5);
+      botPointLight.position.set(0, 0.15, 0.2);
+      botBodyGroup.add(botPointLight);
+
+      const botShadow = new THREE.Mesh(
+        track(new THREE.PlaneGeometry(0.95, 0.95)),
+        contactShadowMat,
+      );
+      botShadow.rotation.x = -Math.PI / 2;
+      matrixBotGroup.add(botShadow);
+
+      let botPresence = flagsRef.current.matrixActive ? 1 : 0;
+      let botStridePhase = 0;
+
+      // Live Theme Update Hook
       themeApplyRef.current = (nextTheme: Theme) => {
         const nextPalette = getStudioPalette(nextTheme);
         (scene.background as THREE.Color).setHex(nextPalette.bgHex);
@@ -749,6 +1161,10 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
         drapeMat.color.setHex(nextPalette.drapeTint);
         drapeMat.emissive.setHex(nextPalette.drapeEmissive);
         drapeMat.emissiveIntensity = nextPalette.drapeEmissiveIntensity;
+        drapeMat.sheenColor.setHex(nextPalette.drapeSheenColor);
+        coveEmissiveMat.color.setHex(nextPalette.coveEmissive);
+        coveEmissiveMat.emissive.setHex(nextPalette.coveEmissive);
+        coveEmissiveMat.emissiveIntensity = nextPalette.coveIntensity;
 
         hemiLight.color.setHex(nextPalette.hemiSky);
         hemiLight.groundColor.setHex(nextPalette.hemiGround);
@@ -782,12 +1198,13 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
         requestRender();
       };
 
-      // Camera & Corridor State
+      // Camera & Corridor State (frame sunlit/moonlit Window 01 leading straight to Door 01 on entry)
       const walkOffset = getWalkOffset(isPortraitSmall);
-      const startAngle = initialAngle ?? walkOffset;
+      const startAngle = initialAngle ?? walkOffset + 0.68;
       let targetTh = startAngle;
       let currentTh = startAngle;
       let focusedAnchor: HallwayAnchor | null = null;
+      let hoveredAnchorId: string | null = null;
 
       type GlideState = {
         active: boolean;
@@ -804,7 +1221,6 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
         durationMs: 950,
       };
 
-      // Opening camera step-in (subtle glide forward into the hallway)
       let introActive = !flagsRef.current.reducedMotion && initialAngle === null;
       const introStartTime = performance.now();
       const introDurationMs = 1300;
@@ -813,17 +1229,22 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
         r: getWalkPose(startAngle, isPortraitSmall).r - 0.35,
       };
 
-      let activePose: CameraPose = introActive ? { ...introFrom } : getWalkPose(startAngle, isPortraitSmall);
+      let activePose: CameraPose = introActive
+        ? { ...introFrom }
+        : getWalkPose(startAngle, isPortraitSmall);
 
       const applyCameraPose = (pose: CameraPose) => {
         const { px, py, pz, lx, ly, lz } = poseToPositionAndLookAt(pose);
         camera.position.set(px, py, pz);
         camera.lookAt(lx, ly, lz);
+        camera.updateMatrixWorld();
       };
 
       const projectAnchorScreenRect = (anchor: HallwayAnchor): ScreenRect => {
         const meta = anchorMetaMap.get(anchor.id);
-        if (!meta) return { left: width / 2 - 120, top: height / 2 - 160, width: 240, height: 320 };
+        if (!meta) {
+          return { left: width / 2 - 120, top: height / 2 - 160, width: 240, height: 320 };
+        }
         meta.planeMesh.updateWorldMatrix(true, false);
         const box = new THREE.Box3().setFromObject(meta.planeMesh);
         const corners = [
@@ -937,6 +1358,7 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
       let startTargetTh = targetTh;
       let dragged = false;
       let lastAngleReport = 0;
+      let lastMatrixReport = 0;
 
       const updateNdc = (clientX: number, clientY: number) => {
         const rect = renderer.domElement.getBoundingClientRect();
@@ -950,7 +1372,7 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
         const hits = raycaster.intersectObjects(interactables, false);
         if (hits.length === 0) return null;
         const anchorId = hits[0].object.userData.anchorId as string | undefined;
-        return anchorId ? anchorMetaMap.get(anchorId)?.anchor ?? null : null;
+        return anchorId ? (anchorMetaMap.get(anchorId)?.anchor ?? null) : null;
       };
 
       const onPointerDown = (e: PointerEvent) => {
@@ -964,7 +1386,14 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
       };
 
       const onPointerMove = (e: PointerEvent) => {
-        if (flagsRef.current.isOverlayOpen) return;
+        if (flagsRef.current.isOverlayOpen) {
+          if (hoveredAnchorId !== null) {
+            hoveredAnchorId = null;
+            callbacksRef.current.onHoverChange?.(null);
+            requestRender();
+          }
+          return;
+        }
         if (pointerDown) {
           const dx = e.clientX - startX;
           const dy = e.clientY - startY;
@@ -988,8 +1417,13 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
           return;
         }
 
-        // Hover cursor feedback when not dragging
         const hovered = raycastAt(e.clientX, e.clientY);
+        const nextHoverId = hovered?.id ?? null;
+        if (nextHoverId !== hoveredAnchorId) {
+          hoveredAnchorId = nextHoverId;
+          callbacksRef.current.onHoverChange?.(hovered);
+          requestRender();
+        }
         renderer.domElement.style.cursor = hovered ? "pointer" : "grab";
         if (focusedAnchor && hovered?.id === focusedAnchor.id) {
           callbacksRef.current.onFocusChange(focusedAnchor, { x: e.clientX, y: e.clientY });
@@ -1075,7 +1509,6 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
       window.addEventListener("keydown", onKeyDown);
       window.addEventListener("resize", onResize);
 
-      // Render scheduling (GPU rAF vs Software WebGL afterDraw pacing)
       let frameId = 0;
       let disposed = false;
       let renderBusy = false;
@@ -1113,7 +1546,8 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
           const posAttr = rig.mesh.geometry.attributes.position as THREE.BufferAttribute;
           for (let v = 0; v < posAttr.count; v++) {
             const yNorm = Math.max(0, (1.65 - posAttr.getY(v)) / 3.3);
-            const sway = Math.sin(elapsedSec * 1.15 + rig.phase + posAttr.getX(v) * 2.8) * 0.045 * yNorm;
+            const sway =
+              Math.sin(elapsedSec * 1.15 + rig.phase + posAttr.getX(v) * 2.8) * 0.045 * yNorm;
             posAttr.setZ(v, rig.baseZ[v] + sway);
           }
           posAttr.needsUpdate = true;
@@ -1126,6 +1560,7 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
         const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
         lastTime = now;
 
+        const prevTh = currentTh;
         let needsMore = false;
 
         if (introActive) {
@@ -1147,15 +1582,16 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
           activePose = interpolateFocusPose(glide.from, glide.to, t);
           currentTh = activePose.th;
           targetTh = currentTh;
+          applyCameraPose(activePose);
+          if (focusedAnchor) {
+            const rect = projectAnchorScreenRect(focusedAnchor);
+            callbacksRef.current.onFocusChange(focusedAnchor, {
+              x: rect.left + rect.width / 2,
+              y: rect.top + rect.height * 0.52,
+            });
+          }
           if (t >= 1) {
             glide.active = false;
-            if (focusedAnchor) {
-              const rect = projectAnchorScreenRect(focusedAnchor);
-              callbacksRef.current.onFocusChange(focusedAnchor, {
-                x: rect.left + rect.width / 2,
-                y: rect.top + rect.height * 0.54,
-              });
-            }
           } else {
             needsMore = true;
           }
@@ -1170,16 +1606,132 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
           activePose = getWalkPose(currentTh, isPortraitSmall);
         }
 
+        // Subtle hover & focus depth/glow animation on doorways and frames
+        const animSpeed = flagsRef.current.reducedMotion ? 1 : dt * 10;
+        for (const rig of doorAnimRigs) {
+          const targetHover = hoveredAnchorId === rig.id ? 1 : 0;
+          const targetFocus = focusedAnchor?.id === rig.id ? 1 : 0;
+          const dH = targetHover - rig.hoverAmt;
+          const dF = targetFocus - rig.focusAmt;
+          if (Math.abs(dH) > 0.005 || Math.abs(dF) > 0.005) {
+            rig.hoverAmt += dH * Math.min(1, animSpeed);
+            rig.focusAmt += dF * Math.min(1, animSpeed);
+            needsMore = true;
+          } else {
+            rig.hoverAmt = targetHover;
+            rig.focusAmt = targetFocus;
+          }
+          rig.interactiveGroup.position.z = rig.hoverAmt * 0.065 + rig.focusAmt * 0.04;
+          rig.leafPivot.rotation.y = 0.22 + rig.hoverAmt * 0.15 + rig.focusAmt * 0.36;
+          rig.portalMat.opacity = 0.25 + rig.hoverAmt * 0.24 + rig.focusAmt * 0.34;
+          rig.sconceMat.emissiveIntensity = 0.42 + rig.hoverAmt * 0.85 + rig.focusAmt * 1.1;
+          rig.floorGlowMat.opacity = 0.16 + rig.hoverAmt * 0.24 + rig.focusAmt * 0.32;
+        }
+
+        for (const rig of frameAnimRigs) {
+          const targetHover = hoveredAnchorId === rig.id ? 1 : 0;
+          const targetFocus = focusedAnchor?.id === rig.id ? 1 : 0;
+          const dH = targetHover - rig.hoverAmt;
+          const dF = targetFocus - rig.focusAmt;
+          if (Math.abs(dH) > 0.005 || Math.abs(dF) > 0.005) {
+            rig.hoverAmt += dH * Math.min(1, animSpeed);
+            rig.focusAmt += dF * Math.min(1, animSpeed);
+            needsMore = true;
+          } else {
+            rig.hoverAmt = targetHover;
+            rig.focusAmt = targetFocus;
+          }
+          rig.interactiveGroup.position.z = rig.hoverAmt * 0.045 + rig.focusAmt * 0.02;
+          rig.bezelMat.emissiveIntensity = rig.hoverAmt * 0.45 + rig.focusAmt * 0.35;
+        }
+
+        applyCameraPose(activePose);
+
+        // Update 3D CGI Matrix AI Companion (floats down, walks alongside ahead in corridor, floats away)
+        const targetBot = flagsRef.current.matrixActive ? 1 : 0;
+        const botDelta = targetBot - botPresence;
+        if (Math.abs(botDelta) > 0.005) {
+          botPresence = flagsRef.current.reducedMotion
+            ? targetBot
+            : botPresence + botDelta * Math.min(1, Math.max(dt, 0.016) * 8.5);
+          needsMore = true;
+        } else {
+          botPresence = targetBot;
+        }
+
+        if (botPresence > 0.01) {
+          matrixBotGroup.visible = true;
+          const angularVel = Math.abs(currentTh - prevTh) / Math.max(dt, 0.001);
+          const strideBlend = Math.min(1, angularVel * 1.8);
+          botStridePhase += dt * (2.6 + strideBlend * 8.5);
+
+          // Corridor forward direction decreases theta (tx = sinTh, tz = -cosTh), so subtract to place bot ahead in view
+          const botTh = focusedAnchor
+            ? currentTh - 0.11
+            : currentTh - (isPortraitSmall ? 0.25 : 0.28);
+          const botR = focusedAnchor
+            ? focusedAnchor.side === "outer"
+              ? 15.1
+              : 14.9
+            : isPortraitSmall
+              ? 14.7
+              : 15.05;
+          const floatAscent = (1 - botPresence) * 1.95;
+          const hoverBob = flagsRef.current.reducedMotion ? 0 : Math.sin(now * 0.0032) * 0.06;
+          const botY = 1.12 + hoverBob + floatAscent;
+
+          matrixBotGroup.position.set(botR * Math.cos(botTh), 0, botR * Math.sin(botTh));
+          botBodyGroup.position.y = botY;
+          botBodyGroup.scale.setScalar(1.12);
+          botBodyGroup.rotation.y =
+            Math.atan2(
+              camera.position.x - matrixBotGroup.position.x,
+              camera.position.z - matrixBotGroup.position.z,
+            ) +
+            Math.sin(now * 0.0014) * 0.08;
+
+          // Articulated stride legs + orbital CGI gyro rings
+          const legSwing = Math.sin(botStridePhase) * (0.1 + strideBlend * 0.48);
+          legL.rotation.x = legSwing;
+          legR.rotation.x = -legSwing;
+          armL.rotation.x = -legSwing * 0.6;
+          armR.rotation.x = legSwing * 0.6;
+
+          gyroRing1.rotation.z = now * 0.0018;
+          gyroRing2.rotation.z = -now * 0.0024;
+          botCoreMat.emissiveIntensity = 1.6 + Math.sin(now * 0.005) * 0.45;
+          botShadow.scale.setScalar(Math.max(0.2, botPresence));
+          needsMore = needsMore || flagsRef.current.matrixActive;
+        } else {
+          matrixBotGroup.visible = false;
+        }
+
         // Subtle exterior parallax shift synced to corridor angle
         exteriorSkyMesh.rotation.y = currentTh * 0.25;
         animateDrapes(now * 0.001);
 
-        applyCameraPose(activePose);
         renderer.render(scene, camera);
 
         if (now - lastAngleReport > 140) {
           lastAngleReport = now;
           callbacksRef.current.onAngleChange(currentTh);
+        }
+
+        if (now - lastMatrixReport > 60) {
+          lastMatrixReport = now;
+          if (botPresence > 0.04) {
+            _projVec.set(
+              matrixBotGroup.position.x,
+              botBodyGroup.position.y + 0.15,
+              matrixBotGroup.position.z,
+            );
+            _projVec.project(camera);
+            const sx = ((_projVec.x + 1) / 2) * (container?.clientWidth || window.innerWidth);
+            const sy = (-(_projVec.y - 1) / 2) * (container?.clientHeight || window.innerHeight);
+            callbacksRef.current.onMatrixScreenPos?.({ x: sx, y: sy, presence: botPresence });
+          } else {
+            callbacksRef.current.onMatrixScreenPos?.(null);
+          }
         }
 
         const done = () => {
@@ -1205,7 +1757,8 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
         frameId = requestAnimationFrame(stepFrame);
       }
 
-      // Pre-warm shaders on GPU, then emit initial paint & ready signal
+      wakeRenderRef.current = requestRender;
+
       if (!isSoftwareGl) {
         renderer.compile(scene, camera);
       }
@@ -1229,7 +1782,6 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
         }
         renderer.dispose();
       };
-      // Mount once; theme and callbacks are synchronized via refs & themeApplyRef
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 

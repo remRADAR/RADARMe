@@ -6,19 +6,35 @@ export type RoomRoutePath =
   | "/media"
   | "/motherland"
   | "/hub"
+  | "/hub/distribution"
   | "/intelligence"
   | "/profile"
   | "/settings";
 
+export interface BranchDoorDestination {
+  id: string;
+  tag: string;
+  label: string;
+  subtitle: string;
+  description: string;
+  accentHex: string;
+  to?: string;
+  externalUrl?: string;
+  subLinks?: Array<{ label: string; to: string }>;
+}
+
 export interface StudioDoorway {
   id: string;
   kind: "doorway";
+  entryKind: "room" | "wing";
   number: string;
   title: string;
+  signLabel: string;
   subtitle: string;
   description: string;
-  route: RoomRoutePath;
-  subRooms: Array<{ label: string; to: string }>;
+  route?: RoomRoutePath;
+  subRooms: Array<{ label: string; to: string; externalUrl?: string }>;
+  branchDoors?: [BranchDoorDestination, BranchDoorDestination];
   side: HallwayWallSide;
   angle: number;
   accentHex: string;
@@ -67,19 +83,23 @@ export const STUDIO_WINDOWS: StudioWindowBay[] = Array.from({ length: 6 }, (_, i
 }));
 
 /**
- * Architectural doorways placed along the inner & outer corridor walls.
- * Entering any doorway triggers the door-entry sequence and routes into
- * the corresponding RADARMe room (which connects further to its sub-rooms).
+ * Four primary architectural Doorways/Wings along the curved Music Studio Hallway:
+ * 01. RADARMusic Distribution Services (opens directly to /radarmusic room)
+ * 02. RADARStore and Hub (opens a twin-door hallway -> Store, Submissions)
+ * 03. The MotherLand Hall (opens directly to /motherland room)
+ * 04. The RADAR (opens a twin-door hallway -> On The RADAR [radarcharts.net], The RADARRoom [room])
  */
 export const STUDIO_DOORWAYS: StudioDoorway[] = [
   {
-    id: "door-radarmusic",
+    id: "door-radarmusic-distribution",
     kind: "doorway",
+    entryKind: "room",
     number: "01",
-    title: "RADARMusic",
-    subtitle: "Control Room · Releases & Live Signal",
+    title: "RADARMusic Distribution Services",
+    signLabel: "RADARMusic\nDistribution Services",
+    subtitle: "Studio Room · Releases & Distribution",
     description:
-      "Step inside the studio workspace for releases, live chart momentum, distribution, and playlist routing.",
+      "Step inside RADARMusic Distribution Services for global DSP release delivery, live signal momentum, and playlist routing.",
     route: "/radarmusic",
     subRooms: [
       { label: "Submit Release", to: "/hub/distribution" },
@@ -88,34 +108,66 @@ export const STUDIO_DOORWAYS: StudioDoorway[] = [
     ],
     side: "outer",
     angle: (0 * (2 * Math.PI)) / 36,
-    accentHex: "#D8AE5E",
+    accentHex: "#FFFFFF",
   },
   {
-    id: "door-media",
+    id: "door-store-and-hub",
     kind: "doorway",
+    entryKind: "wing",
     number: "02",
-    title: "Media & Broadcast",
-    subtitle: "Press Room · Magazine & RADAR TV",
+    title: "RADARStore and Hub",
+    signLabel: "RADARStore & Hub\n2-Door Hallway",
+    subtitle: "Hallway → Store · Submissions",
     description:
-      "Live ecosystem broadcasts, editorial features, artist spotlights, and long-form culture.",
-    route: "/media",
+      "Enter this wing hallway pointing directly to two dedicated studio doors: Store and Submissions.",
     subRooms: [
-      { label: "Magazine", to: "/network/magazine" },
-      { label: "RADAR TV", to: "/network/tv" },
-      { label: "Discovery", to: "/network/discovery" },
+      { label: "Door A · Store", to: "/market" },
+      { label: "Door B · Submissions", to: "/hub/distribution" },
+    ],
+    branchDoors: [
+      {
+        id: "wing-store",
+        tag: "Door A · Store",
+        label: "Store",
+        subtitle: "RADARStore · Services, Merch & Passes",
+        description:
+          "Browse official artist growth campaigns, studio services, orders, wallet balance, and live event passes.",
+        accentHex: "#FFFFFF",
+        to: "/market",
+        subLinks: [
+          { label: "Service Catalogue", to: "/hub" },
+          { label: "Orders & Wallet", to: "/hub/orders" },
+        ],
+      },
+      {
+        id: "wing-submissions",
+        tag: "Door B · Submissions",
+        label: "Submissions",
+        subtitle: "RADARHub · Distribution & Playlist Pitching",
+        description:
+          "Submit new releases for global distribution, pitch tracks to curated playlists, and launch promotional briefs.",
+        accentHex: "#7FC8F8",
+        to: "/hub/distribution",
+        subLinks: [
+          { label: "Playlist Pitch", to: "/hub/playlist-pitch" },
+          { label: "Marketing Hub", to: "/hub" },
+        ],
+      },
     ],
     side: "inner",
-    angle: (3.5 * (2 * Math.PI)) / 24,
-    accentHex: "#7FC8F8",
+    angle: (4.5 * (2 * Math.PI)) / 24,
+    accentHex: "#FFFFFF",
   },
   {
-    id: "door-motherland",
+    id: "door-motherland-hall",
     kind: "doorway",
+    entryKind: "room",
     number: "03",
-    title: "MOTHERLand",
-    subtitle: "The Lounge · Community & Events",
+    title: "The MotherLand Hall",
+    signLabel: "The MotherLand\nHall",
+    subtitle: "Community Hall · Gatherings & Mentorship",
     description:
-      "A warmer room for mentorship circles, creative feeds, challenges, and live studio gatherings.",
+      "Enter The MotherLand Hall for community conversations, live gatherings, challenges, and creator mentorship circles.",
     route: "/motherland",
     subRooms: [
       { label: "Community Feed", to: "/motherland/feed" },
@@ -124,90 +176,61 @@ export const STUDIO_DOORWAYS: StudioDoorway[] = [
     ],
     side: "outer",
     angle: (12 * (2 * Math.PI)) / 36,
-    accentHex: "#E39B8D",
+    accentHex: "#22C55E",
   },
   {
-    id: "door-market",
+    id: "door-the-radar",
     kind: "doorway",
+    entryKind: "wing",
     number: "04",
-    title: "RADARStore",
-    subtitle: "Gallery Annex · Services & Passes",
+    title: "The RADAR",
+    signLabel: "The RADAR\n2-Door Hallway",
+    subtitle: "Hallway → On The RADAR · The RADARRoom",
     description:
-      "Browse artist services, release campaigns, order history, wallet activity, and event passes.",
-    route: "/market",
+      "Step down The RADAR corridor pointing to two doors: On The RADAR (radarcharts.net) and The RADARRoom.",
     subRooms: [
-      { label: "Service Catalogue", to: "/hub" },
-      { label: "Orders & Wallet", to: "/hub/orders" },
-      { label: "Free Events", to: "/motherland/events" },
+      { label: "On The RADAR", to: "/media", externalUrl: "https://www.radarcharts.net" },
+      { label: "The RADARRoom", to: "/media" },
+    ],
+    branchDoors: [
+      {
+        id: "wing-on-the-radar",
+        tag: "Door A · External Network",
+        label: "On The RADAR",
+        subtitle: "RADARCharts · www.radarcharts.net",
+        description:
+          "Cross through to the official On The RADAR charts and global independent music rankings portal at www.radarcharts.net.",
+        accentHex: "#7FC8F8",
+        externalUrl: "https://www.radarcharts.net",
+      },
+      {
+        id: "wing-radarroom",
+        tag: "Door B · Studio Room",
+        label: "The RADARRoom",
+        subtitle: "Editorial Studio · Broadcasts & Intelligence",
+        description:
+          "Enter The RADARRoom for live editorial broadcasts, RADAR Magazine, RADAR TV sessions, and artist discovery.",
+        accentHex: "#6EE7B7",
+        to: "/media",
+        subLinks: [
+          { label: "RADAR TV", to: "/network/tv" },
+          { label: "Intelligence", to: "/intelligence" },
+        ],
+      },
     ],
     side: "inner",
-    angle: (11.5 * (2 * Math.PI)) / 24,
-    accentHex: "#E7C476",
-  },
-  {
-    id: "door-hub",
-    kind: "doorway",
-    number: "05",
-    title: "RADARHub",
-    subtitle: "Executive Suite · Business Engine",
-    description:
-      "Distribution, playlist pitching, marketing campaigns, career planning, and creator support.",
-    route: "/hub",
-    subRooms: [
-      { label: "Distribution", to: "/hub/distribution" },
-      { label: "Playlist Pitch", to: "/hub/playlist-pitch" },
-      { label: "Career Planner", to: "/hub/career-planner" },
-    ],
-    side: "outer",
-    angle: (24 * (2 * Math.PI)) / 36,
-    accentHex: "#D8AE5E",
-  },
-  {
-    id: "door-intelligence",
-    kind: "doorway",
-    number: "06",
-    title: "RADARMatrix",
-    subtitle: "Acoustic Lab · AI Career Intelligence",
-    description:
-      "Immersive intelligence room for strategy chat, opportunity matching, goals, and release timelines.",
-    route: "/intelligence",
-    subRooms: [
-      { label: "Ask RADAR Chat", to: "/intelligence/chat" },
-      { label: "Opportunities", to: "/intelligence/opportunities" },
-      { label: "Planner", to: "/intelligence/planner" },
-    ],
-    side: "inner",
-    angle: (19.5 * (2 * Math.PI)) / 24,
-    accentHex: "#6EE7B7",
-  },
-  {
-    id: "door-profile",
-    kind: "doorway",
-    number: "07",
-    title: "Artist Suite",
-    subtitle: "Private Studio · Profile & Preferences",
-    description:
-      "Manage your artist identity, signal preferences, notifications, and device daylight sync.",
-    route: "/profile",
-    subRooms: [
-      { label: "Preferences", to: "/settings" },
-      { label: "Notifications", to: "/notifications" },
-      { label: "Search", to: "/search" },
-    ],
-    side: "outer",
-    angle: (30 * (2 * Math.PI)) / 36,
-    accentHex: "#C4B5FD",
+    angle: (16.5 * (2 * Math.PI)) / 24,
+    accentHex: "#7FC8F8",
   },
 ];
 
 /**
  * Wall frame slots reserved for the upcoming Hall of Music Icons redesign.
- * These render as clean architectural studio frames along the corridor walls
- * (skipping window bays and doorway slots) and can be swapped in the next build phase.
+ * Skips every window bay and doorway slot cleanly.
  */
 const WINDOW_SLOTS = new Set(STUDIO_WINDOWS.map((w) => w.slotIndex));
-const OUTER_DOOR_SLOTS = new Set([0, 12, 24, 30]);
-const INNER_DOOR_SLOTS = new Set([3, 11, 19]);
+const OUTER_DOOR_SLOTS = new Set([0, 12]);
+const INNER_DOOR_SLOTS = new Set([4, 16]);
 
 const PLACEHOLDER_RELEASES = [
   {

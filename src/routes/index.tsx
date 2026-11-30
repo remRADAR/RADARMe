@@ -1,57 +1,45 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import {
-  ArrowLeft,
-  ArrowRight,
-  Compass,
-  DoorOpen,
-  Frame,
-  MonitorSmartphone,
-  Moon,
-  Search,
-  Settings,
-  Sun,
-  UserRound,
-  X,
-} from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowUpRight, DoorOpen, Settings, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AIBot } from "@/components/AIBot/AIBot";
-import { Logo } from "@/components/brand/Logo";
-import { StudioHallway3D, type StudioHallwayHandle } from "@/components/hallway/StudioHallway3D";
 import {
-  STUDIO_DOORWAYS,
-  STUDIO_WALL_FRAMES,
-  STUDIO_WINDOWS,
+  StudioHallway3D,
+  type ScreenRect,
+  type StudioHallwayHandle,
+} from "@/components/hallway/StudioHallway3D";
+import { useStudioFrame } from "@/components/layout/StudioFrameContext";
+import {
+  ALL_HALLWAY_ANCHORS,
   type HallwayAnchor,
   type StudioDoorway,
   type StudioWallFramePlaceholder,
 } from "@/config/hallwayRegistry";
 import { loadHallwayMemory, saveHallwayMemory } from "@/lib/hallwayState";
-import { useTheme, type ThemeMode } from "@/lib/theme";
+import { useTheme } from "@/lib/theme";
 
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "RADARMe — Music Studio Hallway" },
+      { title: "STAY AKTIV — Music Studio Hallway" },
       {
         name: "description",
         content:
-          "First-person 3D curved music studio hallway with open draped windows, daylight device sync, and interactive studio doorways.",
+          "Walk the 3D Music Studio Hallway with open draped windows, day/night device lighting, twin-door wings, and room doorways.",
       },
     ],
   }),
   component: StudioHallwayPage,
 });
 
-function usePrefersReducedMotion() {
+function useReducedMotion(): boolean {
   const [reduced, setReduced] = useState(false);
 
   useEffect(() => {
     if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
     const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
-    setReduced(mq.matches);
-    const onChange = () => setReduced(mq.matches);
-    mq.addEventListener("change", onChange);
-    return () => mq.removeEventListener("change", onChange);
+    const update = () => setReduced(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
   }, []);
 
   return reduced;
@@ -59,567 +47,408 @@ function usePrefersReducedMotion() {
 
 function StudioHallwayPage() {
   const navigate = useNavigate();
-  const { theme, mode, setMode } = useTheme();
-  const reducedMotion = usePrefersReducedMotion();
+  const { theme, mode } = useTheme();
+  const reducedMotion = useReducedMotion();
+  const {
+    mapOpen,
+    setMapOpen,
+    setMenuOpen,
+    matrixActive,
+    activeWing,
+    setActiveWing,
+    setMatrixScreenPos,
+    currentAngle,
+    setCurrentAngle,
+    registerWalkHandler,
+  } = useStudioFrame();
 
   const hallwayRef = useRef<StudioHallwayHandle>(null);
-  const memoryRef = useRef(loadHallwayMemory());
+  const initialMemory = useMemo(() => loadHallwayMemory(), []);
 
-  const [isReady, setIsReady] = useState(false);
+  const [ready, setReady] = useState(false);
+  const [veilGone, setVeilGone] = useState(false);
+
   const [focusedAnchor, setFocusedAnchor] = useState<HallwayAnchor | null>(null);
+  const [hoveredAnchor, setHoveredAnchor] = useState<HallwayAnchor | null>(null);
   const [pillPos, setPillPos] = useState<{ x: number; y: number } | null>(null);
-  const [viewMode, setViewMode] = useState<"hallway" | "directory">("hallway");
-  const [inspectedFrame, setInspectedFrame] = useState<StudioWallFramePlaceholder | null>(null);
+  const [activeFrame, setActiveFrame] = useState<StudioWallFramePlaceholder | null>(null);
   const [enteringDoor, setEnteringDoor] = useState<StudioDoorway | null>(null);
-  const [viewport, setViewport] = useState({ width: 1440, height: 900 });
 
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    const syncSize = () => setViewport({ width: window.innerWidth, height: window.innerHeight });
-    syncSize();
-    window.addEventListener("resize", syncSize);
-    return () => window.removeEventListener("resize", syncSize);
+    const failsafe = window.setTimeout(() => setReady(true), 4000);
+    return () => window.clearTimeout(failsafe);
   }, []);
 
-  // Failsafe load veil release in case WebGL setup takes longer on software renderers
   useEffect(() => {
-    const timer = window.setTimeout(() => setIsReady(true), 4000);
+    if (!ready) return;
+    const timer = window.setTimeout(() => setVeilGone(true), reducedMotion ? 10 : 900);
     return () => window.clearTimeout(timer);
-  }, []);
+  }, [ready, reducedMotion]);
 
-  const isOverlayOpen = viewMode === "directory" || inspectedFrame !== null || enteringDoor !== null;
-
+  // Register hallway walk handler for Floorplan Map / Matrix navigation from any route
   useEffect(() => {
-    if (!isOverlayOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      if (inspectedFrame) setInspectedFrame(null);
-      else if (viewMode === "directory") setViewMode("hallway");
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [inspectedFrame, isOverlayOpen, viewMode]);
+    registerWalkHandler((doorwayId: string) => {
+      const target = ALL_HALLWAY_ANCHORS.find((a) => a.id === doorwayId);
+      if (target) {
+        setActiveFrame(null);
+        hallwayRef.current?.focusById(target.id);
+      }
+    });
+    return () => registerWalkHandler(null);
+  }, [registerWalkHandler]);
 
-  const handleReady = useCallback(() => {
-    setIsReady(true);
-  }, []);
+  const handleReady = useCallback(() => setReady(true), []);
+
+  const handleAngleChange = useCallback(
+    (th: number) => {
+      setCurrentAngle(th);
+      saveHallwayMemory(th);
+    },
+    [setCurrentAngle],
+  );
 
   const handleFocusChange = useCallback(
     (anchor: HallwayAnchor | null, pos: { x: number; y: number } | null) => {
       setFocusedAnchor(anchor);
       setPillPos(pos);
+      if (anchor) {
+        const thNow = hallwayRef.current?.getCurrentAngle() ?? anchor.angle;
+        saveHallwayMemory(thNow, anchor.id);
+      }
     },
     [],
   );
 
-  const handleAngleChange = useCallback((th: number) => {
-    saveHallwayMemory(th, null);
-  }, []);
-
-  const enterDoorway = useCallback(
+  const enterDoorwayOrWing = useCallback(
     (doorway: StudioDoorway) => {
-      const currentTh = hallwayRef.current?.getCurrentAngle() ?? doorway.angle;
-      saveHallwayMemory(currentTh, doorway.id);
+      const thNow = hallwayRef.current?.getCurrentAngle() ?? currentAngle;
+      saveHallwayMemory(thNow, doorway.id);
+      setMenuOpen(false);
+      setMapOpen(false);
 
-      if (reducedMotion) {
-        void navigate({ to: doorway.route });
+      if (doorway.entryKind === "wing") {
+        setActiveWing(doorway);
         return;
       }
 
+      if (!doorway.route) return;
       setEnteringDoor(doorway);
-      window.setTimeout(() => {
-        void navigate({ to: doorway.route });
-      }, 320);
+      void navigate({ to: doorway.route });
     },
-    [navigate, reducedMotion],
+    [currentAngle, navigate, setActiveWing, setMapOpen, setMenuOpen],
   );
 
   const handleActivateAnchor = useCallback(
-    (anchor: HallwayAnchor) => {
+    (anchor: HallwayAnchor, _rect: ScreenRect) => {
       if (anchor.kind === "doorway") {
-        enterDoorway(anchor);
+        enterDoorwayOrWing(anchor);
       } else {
-        setInspectedFrame(anchor);
+        setActiveFrame(anchor);
       }
     },
-    [enterDoorway],
+    [enterDoorwayOrWing],
   );
 
-  const cycleThemeMode = useCallback(() => {
-    const order: ThemeMode[] = ["system", "light", "dark"];
-    const next = order[(order.indexOf(mode) + 1) % order.length];
-    setMode(next);
-  }, [mode, setMode]);
+  const isOverlayOpen =
+    mapOpen || activeWing !== null || activeFrame !== null || enteringDoor !== null;
+  const isDaylight = theme === "light";
 
-  const clampedPillPos = useMemo(() => {
-    if (!pillPos) return null;
-    const padX = Math.min(130, viewport.width * 0.28);
-    const padTop = 84;
-    const padBottom = 180;
-    return {
-      x: Math.max(padX, Math.min(viewport.width - padX, pillPos.x)),
-      y: Math.max(padTop, Math.min(viewport.height - padBottom, pillPos.y)),
-    };
-  }, [pillPos, viewport]);
-
-  const lightingLabel =
-    theme === "light"
-      ? mode === "system"
-        ? "DAYLIGHT STUDIO · DEVICE SYNC"
-        : "DAYLIGHT STUDIO"
-      : mode === "system"
-        ? "NIGHT SESSION · DEVICE SYNC"
-        : "NIGHT SESSION";
-
-  const modeBadgeLabel =
-    mode === "system" ? `Auto · ${theme === "light" ? "Day" : "Night"}` : theme === "light" ? "Day" : "Night";
-
-  const walkToAnchor = useCallback((anchorId: string) => {
-    setViewMode("hallway");
-    setInspectedFrame(null);
-    window.requestAnimationFrame(() => {
-      hallwayRef.current?.focusById(anchorId);
-    });
-  }, []);
+  const focusedDoorway = focusedAnchor?.kind === "doorway" ? focusedAnchor : null;
+  const focusedFrame = focusedAnchor?.kind === "frame" ? focusedAnchor : null;
 
   return (
-    <div className="studio-hallway-stage" data-studio-theme={theme} data-theme-mode={mode}>
+    <div
+      className="studio-hallway-stage"
+      data-theme-mode={mode}
+      data-studio-lighting={isDaylight ? "day" : "night"}
+    >
       <StudioHallway3D
         ref={hallwayRef}
         theme={theme}
-        initialAngle={memoryRef.current.th}
+        initialAngle={initialMemory.th}
         reducedMotion={reducedMotion}
         isOverlayOpen={isOverlayOpen}
+        matrixActive={matrixActive}
         onFocusChange={handleFocusChange}
         onActivateAnchor={handleActivateAnchor}
         onAngleChange={handleAngleChange}
+        onHoverChange={setHoveredAnchor}
+        onMatrixScreenPos={setMatrixScreenPos}
         onReady={handleReady}
       />
 
-      <div className={`studio-hallway-veil ${isReady ? "is-gone" : ""}`} aria-hidden="true" />
+      {/* Load transition veil */}
+      {!veilGone && (
+        <div aria-hidden="true" className={`studio-hallway-veil ${ready ? "is-gone" : ""}`} />
+      )}
 
-      {/* Interactive HUD */}
+      {/* Hallway-Specific Spatial Controls (Walk Arrows, Contextual Hint, Two-Step Door Reveal) */}
       <div className="studio-hallway-hud">
-        <header className="studio-hallway-topbar">
-          <div className="studio-hallway-brand-pill">
-            <Link to="/" aria-label="RADARMe Studio Hallway" className="flex items-center">
-              <Logo size={26} />
-            </Link>
-            <AIBot />
-          </div>
-
-          <div className="studio-hallway-top-actions">
-            <button
-              type="button"
-              onClick={cycleThemeMode}
-              data-testid="hallway-theme-toggle"
-              aria-label={`Studio lighting mode: ${modeBadgeLabel}. Click to switch between Auto, Day, and Night.`}
-              className="studio-hallway-icon-btn"
-              title="Sync daylight/night with device or toggle manually"
-            >
-              {mode === "system" ? (
-                <MonitorSmartphone size={15} aria-hidden />
-              ) : theme === "light" ? (
-                <Sun size={15} aria-hidden />
-              ) : (
-                <Moon size={15} aria-hidden />
-              )}
-              <span className="studio-hallway-icon-label">{modeBadgeLabel}</span>
-            </button>
-
-            <Link
-              to="/search"
-              aria-label="Search RADARMe"
-              className="studio-hallway-icon-btn"
-            >
-              <Search size={15} aria-hidden />
-            </Link>
-            <Link
-              to="/profile"
-              aria-label="Artist profile"
-              className="studio-hallway-icon-btn"
-            >
-              <UserRound size={15} aria-hidden />
-            </Link>
-            <Link
-              to="/settings"
-              aria-label="Studio settings"
-              className="studio-hallway-icon-btn"
-            >
-              <Settings size={15} aria-hidden />
-            </Link>
-          </div>
-        </header>
-
-        {/* Left corridor step arrows */}
-        {viewMode === "hallway" && (
-          <div className="studio-hallway-arrows" role="group" aria-label="Walk studio corridor">
-            <button
-              type="button"
-              className="studio-hallway-arrow"
-              data-testid="hallway-step-prev"
-              aria-label="Step backward along hallway"
-              onClick={() => hallwayRef.current?.stepSlot(-1)}
-            >
-              <ArrowLeft size={18} aria-hidden />
-            </button>
-            <button
-              type="button"
-              className="studio-hallway-arrow"
-              data-testid="hallway-step-next"
-              aria-label="Step forward along hallway"
-              onClick={() => hallwayRef.current?.stepSlot(1)}
-            >
-              <ArrowRight size={18} aria-hidden />
-            </button>
-          </div>
-        )}
-
-        {/* Right contextual guidance */}
-        {viewMode === "hallway" && (
-          <aside className="studio-hallway-hint" aria-live="polite">
-            {focusedAnchor ? (
-              <>
-                <p className="studio-hallway-hint__primary">
-                  {focusedAnchor.kind === "doorway"
-                    ? `Tap again to enter ${focusedAnchor.title}`
-                    : "Tap frame to inspect placeholder"}
-                </p>
-                <p className="studio-hallway-hint__secondary">Esc or tap away to step back</p>
-              </>
-            ) : (
-              <>
-                <p className="studio-hallway-hint__primary">
-                  Scroll or drag to walk past open draped windows &amp; studio doorways
-                </p>
-                <p className="studio-hallway-hint__secondary">Tap any doorway or frame to focus</p>
-              </>
-            )}
-          </aside>
-        )}
-
-        {/* Bottom Caption + Gallery/Directory Switch */}
-        <div className="studio-hallway-bottom">
-          <div className="studio-hallway-caption">
-            <p className="studio-hallway-caption__kicker" data-testid="hallway-lighting-kicker">
-              {focusedAnchor
-                ? focusedAnchor.kind === "doorway"
-                  ? `DOOR ${focusedAnchor.number} · ${focusedAnchor.subtitle}`
-                  : `WALL SLOT ${focusedAnchor.number} · RESERVED FOR HALL OF ICONS`
-                : `MUSIC STUDIO HALLWAY · ${lightingLabel}`}
-            </p>
-            <h1 className="studio-hallway-caption__title">
-              {focusedAnchor ? focusedAnchor.title : "STUDIO HALLWAY"}
-            </h1>
-            <p className="studio-hallway-caption__sub">
-              {focusedAnchor
-                ? focusedAnchor.kind === "doorway"
-                  ? focusedAnchor.description
-                  : focusedAnchor.note
-                : "Walk the curved corridor past open draped windows and step into each RADARMe studio room."}
-            </p>
-            <div className="mt-2 flex flex-wrap items-center gap-4">
-              {focusedAnchor ? (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => handleActivateAnchor(focusedAnchor)}
-                    className="studio-hallway-caption__link"
-                  >
-                    {focusedAnchor.kind === "doorway" ? "Enter Room →" : "Inspect Frame →"}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => hallwayRef.current?.stepBack()}
-                    className="studio-hallway-caption__link"
-                  >
-                    Step Back
-                  </button>
-                </>
-              ) : (
-                <button
-                  type="button"
-                  data-testid="hallway-explore-rooms"
-                  onClick={() => setViewMode("directory")}
-                  className="studio-hallway-caption__link"
-                >
-                  Explore Rooms &amp; Windows →
-                </button>
-              )}
-            </div>
-          </div>
-
-          <div
-            className="studio-hallway-mode-switch"
-            role="tablist"
-            aria-label="Hallway view mode"
+        {/* Left Corridor Walk Stepper */}
+        <div className="studio-hallway-arrows" role="group" aria-label="Walk hallway">
+          <button
+            type="button"
+            onClick={() => hallwayRef.current?.stepSlot(-1)}
+            aria-label="Step backward along hallway"
+            className="studio-hallway-arrow"
           >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={viewMode === "hallway"}
-              data-testid="view-mode-hallway"
-              onClick={() => setViewMode("hallway")}
-              className={`studio-hallway-mode-btn ${viewMode === "hallway" ? "is-active" : ""}`}
-            >
-              Hallway
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={viewMode === "directory"}
-              data-testid="view-mode-directory"
-              onClick={() => setViewMode("directory")}
-              className={`studio-hallway-mode-btn ${viewMode === "directory" ? "is-active" : ""}`}
-            >
-              Directory
-            </button>
-          </div>
+            <ArrowLeft size={16} aria-hidden />
+          </button>
+          <button
+            type="button"
+            onClick={() => hallwayRef.current?.stepSlot(1)}
+            aria-label="Step forward along hallway"
+            className="studio-hallway-arrow"
+          >
+            <ArrowRight size={16} aria-hidden />
+          </button>
         </div>
-      </div>
 
-      {/* Focused Doorway / Wall Frame Action Pill */}
-      {viewMode === "hallway" && focusedAnchor && clampedPillPos && !inspectedFrame && (
-        <button
-          type="button"
-          data-testid="hallway-focus-pill"
-          className="studio-hallway-focus-pill"
-          style={{ left: `${clampedPillPos.x}px`, top: `${clampedPillPos.y}px` }}
-          onClick={() => handleActivateAnchor(focusedAnchor)}
-        >
-          {focusedAnchor.kind === "doorway" ? (
+        {/* Contextual Spatial Hint */}
+        <div className="studio-hallway-hint" aria-live="polite">
+          {focusedDoorway ? (
             <>
-              <DoorOpen size={15} aria-hidden />
-              <span>Enter {focusedAnchor.title} →</span>
+              <p className="studio-hallway-hint__primary">
+                {focusedDoorway.title} revealed — click again to{" "}
+                {focusedDoorway.entryKind === "wing" ? "enter 2-door hallway" : "step inside"}.
+              </p>
+              <p className="studio-hallway-hint__secondary">Esc or tap away to step back</p>
+            </>
+          ) : focusedFrame ? (
+            <>
+              <p className="studio-hallway-hint__primary">
+                Slot #{focusedFrame.number} focused — click again to inspect archive frame.
+              </p>
+              <p className="studio-hallway-hint__secondary">Esc or tap away to step back</p>
+            </>
+          ) : hoveredAnchor ? (
+            <>
+              <p className="studio-hallway-hint__primary">
+                {hoveredAnchor.kind === "doorway"
+                  ? `${hoveredAnchor.entryKind === "wing" ? "Wing" : "Door"} ${hoveredAnchor.number} · ${hoveredAnchor.title}`
+                  : `Archive Frame #${hoveredAnchor.number}`}
+              </p>
+              <p className="studio-hallway-hint__secondary">Click to preview door</p>
             </>
           ) : (
             <>
-              <Frame size={15} aria-hidden />
-              <span>Inspect Frame →</span>
+              <p className="studio-hallway-hint__primary">Scroll or drag along the studio curve</p>
+              <p className="studio-hallway-hint__secondary">
+                {isDaylight ? "Daylight · Device Sync" : "Night Session · Device Sync"}
+              </p>
             </>
           )}
+        </div>
+
+        {/* Two-Step Door Reveal Card (Floats cleanly above the STAY AKTIV logo when a door is clicked once) */}
+        {focusedDoorway && !isOverlayOpen && (
+          <section
+            className="studio-hallway-door-reveal studio-hallway-door-reveal--floating pointer-events-auto"
+            aria-label={`Doorway ${focusedDoorway.number} details`}
+            data-testid="door-reveal-panel"
+          >
+            <div className="flex items-center justify-between gap-3">
+              <span
+                className="font-mono text-[11px] uppercase tracking-[0.16em]"
+                style={{
+                  color:
+                    focusedDoorway.accentHex.toUpperCase() === "#FFFFFF"
+                      ? "var(--studio-accent-text)"
+                      : !isDaylight
+                        ? focusedDoorway.accentHex
+                        : focusedDoorway.accentHex === "#22C55E"
+                          ? "#15803d"
+                          : "#0369a1",
+                }}
+              >
+                {focusedDoorway.entryKind === "wing"
+                  ? `Wing ${focusedDoorway.number} · Hallway to 2 Doors`
+                  : `Door ${focusedDoorway.number} · Studio Room`}
+              </span>
+              <button
+                type="button"
+                onClick={() => hallwayRef.current?.stepBack()}
+                className="shrink-0 whitespace-nowrap font-mono text-[10.5px] uppercase tracking-wider text-[var(--studio-muted)] hover:text-[var(--studio-ink)]"
+              >
+                Step back
+              </button>
+            </div>
+            <h1
+              className="mt-1.5 text-2xl font-semibold uppercase tracking-tight sm:text-3xl"
+              style={{ fontFamily: "var(--font-hallway-display)" }}
+            >
+              {focusedDoorway.title}
+            </h1>
+            <p
+              className="mt-1.5 text-sm leading-snug text-[var(--studio-muted)]"
+              style={{ fontFamily: "var(--font-hallway-serif)" }}
+            >
+              {focusedDoorway.description}
+            </p>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => enterDoorwayOrWing(focusedDoorway)}
+                className="inline-flex min-h-10 items-center gap-2 rounded-full border border-[var(--studio-border)] px-4 font-mono text-[11px] font-medium uppercase tracking-[0.12em] shadow-sm"
+                style={{
+                  background: "var(--studio-accent)",
+                  color: "var(--studio-accent-ink)",
+                }}
+              >
+                <DoorOpen size={14} aria-hidden />
+                <span>
+                  {focusedDoorway.entryKind === "wing"
+                    ? "Enter 2-Door Hallway"
+                    : `Enter ${focusedDoorway.title}`}
+                </span>
+                <ArrowUpRight size={14} aria-hidden />
+              </button>
+              {focusedDoorway.subRooms.map((sub) =>
+                sub.externalUrl ? (
+                  <a
+                    key={sub.label}
+                    href={sub.externalUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex min-h-9 items-center rounded-full border border-[var(--studio-border)] px-3 font-mono text-[10px] uppercase tracking-wider text-[var(--studio-muted)] hover:border-[var(--studio-accent)] hover:text-[var(--studio-ink)]"
+                  >
+                    {sub.label} ↗
+                  </a>
+                ) : (
+                  <Link
+                    key={`${focusedDoorway.id}-${sub.label}`}
+                    to={sub.to}
+                    className="inline-flex min-h-9 items-center rounded-full border border-[var(--studio-border)] px-3 font-mono text-[10px] uppercase tracking-wider text-[var(--studio-muted)] hover:border-[var(--studio-accent)] hover:text-[var(--studio-ink)]"
+                  >
+                    {sub.label}
+                  </Link>
+                ),
+              )}
+            </div>
+          </section>
+        )}
+      </div>
+
+      {/* Projected Focus Pill over the Doorway / Frame */}
+      {focusedAnchor && pillPos && !isOverlayOpen && (
+        <button
+          type="button"
+          className="studio-hallway-focus-pill"
+          style={{
+            left: `clamp(96px, ${Math.round(pillPos.x)}px, calc(100vw - 96px))`,
+            top: `clamp(84px, ${Math.round(pillPos.y)}px, calc(100dvh - 170px))`,
+          }}
+          onClick={() =>
+            handleActivateAnchor(focusedAnchor, { left: 0, top: 0, width: 0, height: 0 })
+          }
+          data-testid="studio-focus-pill"
+        >
+          <span>
+            {focusedAnchor.kind === "doorway"
+              ? focusedAnchor.entryKind === "wing"
+                ? "Open Wing →"
+                : "Step Inside →"
+              : `Inspect Slot #${focusedAnchor.number} →`}
+          </span>
         </button>
       )}
 
-      {/* Directory Overlay: All Studio Rooms, Outside Windows & Placeholder Wall Frames */}
-      {viewMode === "directory" && (
+      {/* Wall Frame Placeholder Detail Sheet (Reserved for Hall of Music Icons) */}
+      {activeFrame && (
         <section
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Archive frame ${activeFrame.number}`}
           className="studio-hallway-overlay"
-          aria-label="Studio Hallway Directory"
-          data-testid="studio-directory-overlay"
         >
-          <div className="mx-auto max-w-6xl space-y-10">
-            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--studio-border)] pb-5">
+          <div className="mx-auto max-w-2xl space-y-6 rounded-3xl border border-[var(--studio-border)] bg-[var(--studio-panel)] p-6 sm:p-8">
+            <div className="flex items-start justify-between gap-4">
               <div>
-                <p className="font-[family-name:var(--font-hallway-mono)] text-xs uppercase tracking-[0.18em] text-[var(--studio-accent)]">
-                  {lightingLabel}
+                <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-[var(--studio-accent-text)]">
+                  {activeFrame.era} · Slot #{activeFrame.number}
                 </p>
-                <h2 className="mt-1 font-[family-name:var(--font-hallway-display)] text-3xl uppercase tracking-tight sm:text-5xl">
-                  Studio Rooms &amp; Architecture
+                <h2
+                  className="mt-1 text-3xl font-semibold uppercase"
+                  style={{ fontFamily: "var(--font-hallway-display)" }}
+                >
+                  {activeFrame.title}
                 </h2>
+                <p
+                  className="mt-1 italic text-[var(--studio-muted)]"
+                  style={{ fontFamily: "var(--font-hallway-serif)" }}
+                >
+                  {activeFrame.artist}
+                </p>
               </div>
               <button
                 type="button"
-                onClick={() => setViewMode("hallway")}
-                data-testid="directory-close-btn"
-                className="studio-hallway-icon-btn px-4"
+                onClick={() => setActiveFrame(null)}
+                className="studio-hallway-icon-btn"
+                aria-label="Close archive frame sheet"
               >
                 <X size={16} aria-hidden />
-                <span>Return to Hallway</span>
+                <span>Close</span>
               </button>
             </div>
 
-            {/* 7 Interactive Studio Doorways */}
-            <div className="space-y-4">
-              <div className="flex items-baseline justify-between gap-4">
-                <h3 className="font-[family-name:var(--font-hallway-mono)] text-xs uppercase tracking-[0.16em] text-[var(--studio-muted)]">
-                  01–07 · Interactive Room Doorways
-                </h3>
-                <span className="font-[family-name:var(--font-hallway-mono)] text-[11px] text-[var(--studio-muted)]">
-                  Walk to door or enter directly
-                </span>
-              </div>
-
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {STUDIO_DOORWAYS.map((door) => (
-                  <article
-                    key={door.id}
-                    className="flex flex-col justify-between rounded-2xl border border-[var(--studio-border)] bg-[var(--studio-panel)] p-5"
-                  >
-                    <div>
-                      <div className="flex items-center justify-between gap-2">
-                        <span
-                          className="font-[family-name:var(--font-hallway-mono)] text-xs uppercase tracking-[0.14em]"
-                          style={{ color: door.accentHex }}
-                        >
-                          DOOR {door.number} · {door.side.toUpperCase()} WALL
-                        </span>
-                        <span
-                          className="size-2.5 rounded-full"
-                          style={{ backgroundColor: door.accentHex }}
-                          aria-hidden="true"
-                        />
-                      </div>
-                      <h4 className="mt-2 font-[family-name:var(--font-hallway-display)] text-2xl uppercase tracking-tight">
-                        {door.title}
-                      </h4>
-                      <p className="mt-0.5 font-[family-name:var(--font-hallway-mono)] text-[11px] uppercase tracking-[0.08em] text-[var(--studio-muted)]">
-                        {door.subtitle}
-                      </p>
-                      <p className="mt-3 font-[family-name:var(--font-hallway-serif)] text-sm leading-relaxed text-[var(--studio-muted)]">
-                        {door.description}
-                      </p>
-
-                      <div className="mt-4 flex flex-wrap gap-1.5">
-                        {door.subRooms.map((sub) => (
-                          <Link
-                            key={sub.to}
-                            to={sub.to}
-                            className="rounded-full border border-[var(--studio-border)] px-2.5 py-1 font-[family-name:var(--font-hallway-mono)] text-[10px] uppercase tracking-[0.08em] text-[var(--studio-ink)] transition-colors hover:border-[var(--studio-accent)]"
-                          >
-                            {sub.label}
-                          </Link>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-[var(--studio-border)] pt-4">
-                      <button
-                        type="button"
-                        onClick={() => enterDoorway(door)}
-                        data-testid={`enter-door-${door.id}`}
-                        className="inline-flex min-h-10 flex-1 items-center justify-center gap-2 rounded-full bg-[var(--studio-accent)] px-4 font-[family-name:var(--font-hallway-mono)] text-[11px] font-medium uppercase tracking-[0.1em] text-[var(--studio-accent-ink)]"
-                      >
-                        <DoorOpen size={14} aria-hidden />
-                        Enter Room
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => walkToAnchor(door.id)}
-                        className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-full border border-[var(--studio-border)] px-3.5 font-[family-name:var(--font-hallway-mono)] text-[11px] uppercase tracking-[0.08em] text-[var(--studio-ink)] hover:border-[var(--studio-accent)]"
-                      >
-                        <Compass size={14} aria-hidden />
-                        Walk Here
-                      </button>
-                    </div>
-                  </article>
-                ))}
-              </div>
-            </div>
-
-            {/* Outside Draped Window Bays & Reserved Wall Frame Slots */}
-            <div className="grid gap-6 lg:grid-cols-2">
-              <div className="rounded-2xl border border-[var(--studio-border)] bg-[var(--studio-panel)] p-5">
-                <h3 className="font-[family-name:var(--font-hallway-mono)] text-xs uppercase tracking-[0.16em] text-[var(--studio-accent)]">
-                  Outside Window Bays ({STUDIO_WINDOWS.length}) · White Drapes
-                </h3>
-                <p className="mt-2 font-[family-name:var(--font-hallway-serif)] text-sm text-[var(--studio-muted)]">
-                  Six open outer-wall studio windows framed in pleated white drapes that shift sky,
-                  ambient floor shafts, and moonlight/daylight automatically with your screen mode.
-                </p>
-                <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
-                  {STUDIO_WINDOWS.map((win) => (
-                    <div
-                      key={win.id}
-                      className="rounded-xl border border-[var(--studio-border)] px-3 py-2.5"
-                    >
-                      <p className="font-[family-name:var(--font-hallway-mono)] text-[11px] uppercase tracking-[0.08em]">
-                        {win.label}
-                      </p>
-                      <p className="mt-0.5 text-[11px] text-[var(--studio-muted)]">
-                        {Math.round((win.angle * 180) / Math.PI)}° East Curve
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="rounded-2xl border border-[var(--studio-border)] bg-[var(--studio-panel)] p-5">
-                <h3 className="font-[family-name:var(--font-hallway-mono)] text-xs uppercase tracking-[0.16em] text-[var(--studio-accent)]">
-                  Wall Frames ({STUDIO_WALL_FRAMES.length} Architectural Slots)
-                </h3>
-                <p className="mt-2 font-[family-name:var(--font-hallway-serif)] text-sm text-[var(--studio-muted)]">
-                  Clean studio placeholder frames mounted along the inner and outer corridor walls,
-                  prepared for the Hall of Music Icons redesign in the next build pass.
-                </p>
-                <div className="mt-4 flex flex-wrap gap-2">
-                  {STUDIO_WALL_FRAMES.slice(0, 8).map((frame) => (
-                    <button
-                      key={frame.id}
-                      type="button"
-                      onClick={() => walkToAnchor(frame.id)}
-                      className="rounded-full border border-[var(--studio-border)] px-3 py-1.5 font-[family-name:var(--font-hallway-mono)] text-[10px] uppercase tracking-[0.08em] hover:border-[var(--studio-accent)]"
-                    >
-                      #{frame.number} · {frame.title}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-      )}
-
-      {/* Wall Frame Placeholder Detail Sheet */}
-      {inspectedFrame && (
-        <section
-          className="studio-hallway-overlay"
-          aria-label="Studio Wall Frame Placeholder"
-          data-testid="wall-frame-sheet"
-        >
-          <div className="mx-auto grid max-w-4xl gap-8 pt-6 md:grid-cols-[1.05fr_0.95fr] md:items-center">
-            <div className="overflow-hidden rounded-2xl border border-[var(--studio-border)] bg-[var(--studio-panel)] p-3">
-              {inspectedFrame.imageUrl ? (
+            {activeFrame.imageUrl && (
+              <div className="overflow-hidden rounded-2xl border border-[var(--studio-border)]">
                 <img
-                  src={inspectedFrame.imageUrl}
-                  alt={inspectedFrame.title}
-                  className="aspect-[3/4] w-full rounded-xl object-cover"
+                  src={activeFrame.imageUrl}
+                  alt={activeFrame.title}
+                  className="h-72 w-full object-cover"
                 />
-              ) : null}
-            </div>
+              </div>
+            )}
 
-            <div className="space-y-4">
-              <p className="font-[family-name:var(--font-hallway-mono)] text-xs uppercase tracking-[0.16em] text-[var(--studio-accent)]">
-                Slot {inspectedFrame.number} · {inspectedFrame.era}
-              </p>
-              <h2 className="font-[family-name:var(--font-hallway-display)] text-4xl uppercase tracking-tight sm:text-5xl">
-                {inspectedFrame.title}
-              </h2>
-              <p className="font-[family-name:var(--font-hallway-serif)] text-lg text-[var(--studio-muted)]">
-                {inspectedFrame.artist}
-              </p>
-              <p className="rounded-xl border border-[var(--studio-border)] bg-[var(--studio-panel)] p-4 text-sm leading-relaxed text-[var(--studio-muted)]">
-                {inspectedFrame.note}
-              </p>
+            <p
+              className="text-sm leading-relaxed text-[var(--studio-muted)]"
+              style={{ fontFamily: "var(--font-hallway-serif)" }}
+            >
+              {activeFrame.note}
+            </p>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--studio-border)] pt-4">
               <button
                 type="button"
-                onClick={() => setInspectedFrame(null)}
-                className="inline-flex min-h-11 items-center gap-2 rounded-full bg-[var(--studio-accent)] px-6 font-[family-name:var(--font-hallway-mono)] text-xs font-medium uppercase tracking-[0.12em] text-[var(--studio-accent-ink)]"
+                onClick={() => {
+                  setActiveFrame(null);
+                  hallwayRef.current?.stepBack();
+                }}
+                className="studio-hallway-icon-btn"
               >
                 <ArrowLeft size={15} aria-hidden />
-                Back to Hallway
+                <span>Back to Hallway</span>
               </button>
+              <Link to="/settings" className="studio-hallway-icon-btn">
+                <Settings size={15} aria-hidden />
+                <span>Studio Preferences</span>
+              </Link>
             </div>
           </div>
         </section>
       )}
 
-      {/* Doorway Entry Threshold Sequence */}
+      {/* Doorway Entry Sequence Overlay */}
       {enteringDoor && (
-        <div
-          className="studio-hallway-transition"
-          role="status"
-          aria-live="assertive"
-          data-testid="door-entry-transition"
-        >
-          <div className="space-y-3">
-            <p className="font-[family-name:var(--font-hallway-mono)] text-xs uppercase tracking-[0.2em] text-[var(--studio-accent)]">
-              Door {enteringDoor.number} · Entering Studio Room
+        <div role="status" aria-live="polite" className="studio-hallway-transition">
+          <div className="space-y-2">
+            <p
+              className="font-mono text-xs uppercase tracking-[0.24em]"
+              style={{ color: enteringDoor.accentHex }}
+            >
+              Entering Room {enteringDoor.number}
             </p>
-            <p className="font-[family-name:var(--font-hallway-display)] text-4xl uppercase tracking-tight sm:text-6xl">
+            <h2
+              className="text-4xl font-semibold uppercase sm:text-5xl"
+              style={{ fontFamily: "var(--font-hallway-display)" }}
+            >
               {enteringDoor.title}
-            </p>
-            <p className="font-[family-name:var(--font-hallway-serif)] text-base text-[var(--studio-muted)]">
+            </h2>
+            <p
+              className="text-sm text-[var(--studio-muted)]"
+              style={{ fontFamily: "var(--font-hallway-serif)" }}
+            >
               {enteringDoor.subtitle}
             </p>
           </div>

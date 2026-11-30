@@ -18,7 +18,7 @@ export function ReleaseCard({
           className="h-full w-full object-cover"
         />
         <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent" />
-        <span className="absolute right-3 top-3 rounded-full border border-amber-300/30 bg-black/50 px-2 py-1 text-[10px] font-mono text-amber-200">
+        <span className="absolute right-3 top-3 rounded-full border border-white/30 bg-black/50 px-2 py-1 text-[10px] font-mono text-white">
           {status}
         </span>
       </div>

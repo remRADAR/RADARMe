@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowLeft, ArrowUpRight, BookOpen, Play, Search, Sparkles } from "lucide-react";
+import { ArrowUpRight, BookOpen, BrainCircuit, Play, Search, Sparkles } from "lucide-react";
 import { lazy, Suspense } from "react";
 
 const AnnouncementRibbon = lazy(() =>
@@ -11,8 +11,8 @@ const AnnouncementRibbon = lazy(() =>
 export const Route = createFileRoute("/media")({
   head: () => ({
     meta: [
-      { title: "Media — RADARMe" },
-      { name: "description", content: "The RADAR editorial and media ecosystem." },
+      { title: "The RADARRoom" },
+      { name: "description", content: "The RADARRoom editorial, broadcast, and discovery studio." },
     ],
   }),
   component: Media,
@@ -20,32 +20,19 @@ export const Route = createFileRoute("/media")({
 
 function Media() {
   return (
-    <div className="min-h-[calc(100svh-1rem)] space-y-8 py-6 sm:py-10">
-      <div className="flex items-center justify-between gap-3">
-        <Link
-          to="/"
-          className="inline-flex min-h-10 items-center gap-2 rounded-full border border-hairline bg-surface-2 px-4 text-xs font-medium text-foreground transition-colors hover:bg-surface-3"
-        >
-          <ArrowLeft size={14} aria-hidden />
-          Back to Hallway
-        </Link>
-        <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
-          Room 02 · Media &amp; Broadcast
-        </span>
-      </div>
-
-      <section className="glass relative flex min-h-[40svh] flex-col justify-end overflow-hidden rounded-[2rem] p-6 sm:p-10 lg:p-14">
+    <div className="space-y-8 py-4 sm:py-6">
+      <section className="glass relative flex min-h-[38svh] flex-col justify-end overflow-hidden rounded-[2rem] p-6 sm:p-10 lg:p-14">
         <Sparkles className="relative mb-auto text-gold" size={40} strokeWidth={1.5} aria-hidden />
         <div className="relative max-w-2xl">
-          <p className="mb-4 text-xs font-semibold uppercase tracking-[0.24em] text-gold">
-            RADAR editorial
+          <p className="mb-3 text-xs font-semibold uppercase tracking-[0.24em] text-gold">
+            The RADAR · The RADARRoom
           </p>
           <h1 className="max-w-xl text-5xl font-semibold tracking-[-0.06em] sm:text-7xl">
             Stay close to the signal.
           </h1>
           <p className="mt-5 max-w-lg text-sm leading-6 text-muted-foreground sm:text-base">
-            Magazine, articles, interviews, playlists, video, and discovery continue through the
-            RADARNetwork architecture while the public naming moves to Media.
+            Magazine features, interviews, playlists, RADAR TV sessions, and artist discovery hosted
+            inside The RADARRoom.
           </p>
         </div>
       </section>
@@ -54,7 +41,7 @@ function Media() {
         <AnnouncementRibbon />
       </Suspense>
 
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <MediaAction
           to="/network/magazine"
           icon={<BookOpen size={18} />}
@@ -73,6 +60,12 @@ function Media() {
           title="Discovery"
           detail="Artists, playlists, and more"
         />
+        <MediaAction
+          to="/intelligence"
+          icon={<BrainCircuit size={18} />}
+          title="RADARMatrix"
+          detail="Strategy & opportunity room"
+        />
       </div>
     </div>
   );
@@ -84,7 +77,7 @@ function MediaAction({
   title,
   detail,
 }: {
-  to: "/network/magazine" | "/network/tv" | "/network/discovery";
+  to: "/network/magazine" | "/network/tv" | "/network/discovery" | "/intelligence";
   icon: React.ReactNode;
   title: string;
   detail: string;

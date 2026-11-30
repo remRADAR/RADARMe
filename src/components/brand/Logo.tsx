@@ -1,7 +1,5 @@
 import { cn } from "@/lib/utils";
 
-const radarmeLogo = "/icons/icon-192.png";
-
 type Props = {
   className?: string;
   size?: number;
@@ -10,51 +8,33 @@ type Props = {
 };
 
 /**
- * RADARMe brand mark. Pure SVG so it inherits `currentColor` for the
- * wordmark and uses the supplied RADARMe icon asset for the mark.
+ * Circular STAY AKTIV brand emblem replacing all previous RADARMe text & icon marks.
  */
-export function Logo({ className, size = 28, showWordmark = true, animated = false }: Props) {
+export function Logo({ className, size = 44, animated = false }: Props) {
   return (
-    <div className={cn("flex items-center gap-2.5", className)}>
+    <div className={cn("inline-flex items-center justify-center", className)}>
       <RadarMark size={size} animated={animated} />
-      {showWordmark && (
-        <span className="font-display text-[15px] font-semibold tracking-[-0.02em] text-foreground">
-          RADAR<span className="text-gold">Me</span>
-        </span>
-      )}
     </div>
   );
 }
 
-export function RadarMark({ size = 28, animated = false }: { size?: number; animated?: boolean }) {
+export function RadarMark({ size = 44, animated = false }: { size?: number; animated?: boolean }) {
   return (
     <span
-      aria-hidden
-      className="relative inline-flex items-center justify-center"
+      className={cn(
+        "relative inline-flex items-center justify-center select-none",
+        animated && "studio-logo-float",
+      )}
       style={{ width: size, height: size }}
     >
       <img
-        src={radarmeLogo}
-        alt="RADARMe"
+        src="/icons/stay-aktiv-logo.png"
+        alt="STAY AKTIV"
         width={size}
         height={size}
         draggable={false}
         className="h-full w-full object-contain select-none"
-        style={{ imageRendering: "auto" }}
       />
-      {animated && (
-        <span
-          className="pointer-events-none absolute inset-0 origin-center animate-radar-sweep"
-          style={{
-            background:
-              "conic-gradient(from 0deg, transparent 0deg, var(--gold) 30deg, transparent 60deg, transparent 360deg)",
-            maskImage: "radial-gradient(circle, black 0 45%, transparent 60%)",
-            WebkitMaskImage: "radial-gradient(circle, black 0 45%, transparent 60%)",
-            opacity: 0.35,
-            borderRadius: "9999px",
-          }}
-        />
-      )}
     </span>
   );
 }

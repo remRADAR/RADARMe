@@ -56,8 +56,8 @@ const CATEGORY_META: Record<
   magazine: {
     label: "RADAR Magazine",
     icon: BookOpen,
-    accent: "oklch(0.78 0.13 85)",
-    tint: "oklch(0.78 0.13 85 / 0.16)",
+    accent: "oklch(0.98 0 0)",
+    tint: "oklch(0.98 0 0 / 0.14)",
   },
   release: {
     label: "Release RADAR",
@@ -92,8 +92,8 @@ const CATEGORY_META: Record<
   spotlight: {
     label: "Artist Spotlight",
     icon: Star,
-    accent: "oklch(0.86 0.10 90)",
-    tint: "oklch(0.86 0.10 90 / 0.16)",
+    accent: "oklch(0.98 0 0)",
+    tint: "oklch(0.98 0 0 / 0.14)",
   },
   interview: {
     label: "TALK TO US",
@@ -110,8 +110,8 @@ const CATEGORY_META: Record<
   community: {
     label: "Community",
     icon: Megaphone,
-    accent: "oklch(0.82 0.09 25)",
-    tint: "oklch(0.82 0.09 25 / 0.14)",
+    accent: "oklch(0.76 0.17 150)",
+    tint: "oklch(0.76 0.17 150 / 0.16)",
   },
   opportunity: {
     label: "Opportunity",
@@ -122,8 +122,8 @@ const CATEGORY_META: Record<
   campaign: {
     label: "Featured Campaign",
     icon: Sparkles,
-    accent: "oklch(0.78 0.13 85)",
-    tint: "oklch(0.78 0.13 85 / 0.16)",
+    accent: "oklch(0.98 0 0)",
+    tint: "oklch(0.98 0 0 / 0.14)",
   },
 };
 

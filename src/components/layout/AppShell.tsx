@@ -1,79 +1,121 @@
-import type { ReactNode } from "react";
-import { Link, useRouterState } from "@tanstack/react-router";
+import { useCallback, type ReactNode } from "react";
+import { Link, useRouter, useRouterState } from "@tanstack/react-router";
 import {
-  BarChart3,
-  Bell,
-  BrainCircuit,
-  ChevronRight,
-  Home,
-  Library,
-  Menu,
-  Music2,
+  Compass,
+  LayoutGrid,
+  Map as MapIcon,
+  MonitorSmartphone,
+  Moon,
+  PhoneCall,
   Search,
   Settings,
-  ShoppingBag,
-  Sparkles,
+  Sun,
   UserRound,
-  Users,
+  X,
 } from "lucide-react";
 import { Logo } from "@/components/brand/Logo";
-import { AIBot } from "@/components/AIBot/AIBot";
-import { BottomNav } from "@/components/layout/BottomNav";
-import { cn } from "@/lib/utils";
-
-type PrimaryNavItem = {
-  to: "/" | "/radarmusic" | "/market" | "/network" | "/motherland" | "/intelligence" | "/hub";
-  label: string;
-  description: string;
-  icon: typeof Home;
-};
-
-const primaryNav: PrimaryNavItem[] = [
-  { to: "/", label: "Studio Hallway", description: "Walk rooms & windows", icon: Home },
-  {
-    to: "/radarmusic",
-    label: "RADARMusic",
-    description: "Releases and distribution",
-    icon: Music2,
-  },
-  {
-    to: "/market",
-    label: "RADARStore",
-    description: "Products, tickets and events",
-    icon: ShoppingBag,
-  },
-  {
-    to: "/network",
-    label: "Magazine",
-    description: "Stories, interviews and culture",
-    icon: Library,
-  },
-  { to: "/hub", label: "Advert Board", description: "Promote your next move", icon: BarChart3 },
-  { to: "/motherland", label: "MOTHERLand", description: "Community and connection", icon: Users },
-  {
-    to: "/intelligence",
-    label: "RADARMatrix",
-    description: "Your intelligence layer",
-    icon: BrainCircuit,
-  },
-];
+import { MatrixCompanionHUD } from "@/components/hallway/MatrixCompanionHUD";
+import { StudioFloorplanMap } from "@/components/hallway/StudioFloorplanMap";
+import { TwinDoorHallway } from "@/components/hallway/TwinDoorHallway";
+import { StudioFrameProvider, useStudioFrame } from "@/components/layout/StudioFrameContext";
+import { type StudioDoorway } from "@/config/hallwayRegistry";
+import { useTheme, type ThemeMode } from "@/lib/theme";
 
 /**
- * Product frame for the RADARMe ecosystem. The root 3D Studio Hallway (/),
- * intelligence, auth, and onboarding keep full-bleed layouts; inner rooms get
- * the adaptive desktop rail and mobile navigation.
+ * Unified Global Studio Frame wrapping every route in the project.
+ * Old footer nav bars and legacy top/side headers are removed project-wide so
+ * all opened rooms and twin-door wings share the exact Studio Hallway viewport,
+ * empty top-left, top-right expandable controls, bottom-left floating STAY AKTIV
+ * logo, and bottom-right HALLWAY | MAP switch.
  */
 export function AppShell({ children }: { children: ReactNode }) {
+  return (
+    <StudioFrameProvider>
+      <StudioAppFrame>{children}</StudioAppFrame>
+    </StudioFrameProvider>
+  );
+}
+
+function StudioAppFrame({ children }: { children: ReactNode }) {
+  const router = useRouter();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
-  const isImmersive =
-    pathname === "/" ||
-    pathname.startsWith("/intelligence") ||
-    pathname.startsWith("/welcome") ||
-    pathname.startsWith("/auth") ||
-    pathname.startsWith("/onboarding");
+  const { theme, mode, setMode } = useTheme();
+  const {
+    menuOpen,
+    setMenuOpen,
+    mapOpen,
+    setMapOpen,
+    matrixActive,
+    setMatrixActive,
+    activeWing,
+    setActiveWing,
+    matrixScreenPos,
+    currentAngle,
+    requestWalkToDoorway,
+  } = useStudioFrame();
+
+  const isHallwayHome = pathname === "/";
+  const isDaylight = theme === "light";
+
+  const cycleThemeMode = useCallback(() => {
+    const order: ThemeMode[] = ["system", "light", "dark"];
+    const next = order[(order.indexOf(mode) + 1) % order.length];
+    setMode(next);
+  }, [mode, setMode]);
+
+  const modeBadge =
+    mode === "system" ? (isDaylight ? "Auto · Day" : "Auto · Night") : isDaylight ? "Day" : "Night";
+
+  const handleWalkToDoorway = useCallback(
+    (doorway: StudioDoorway) => {
+      requestWalkToDoorway(doorway.id);
+      if (pathname !== "/") {
+        void router.navigate({ to: "/" });
+      }
+    },
+    [pathname, requestWalkToDoorway, router],
+  );
+
+  const handleEnterDoorway = useCallback(
+    (doorway: StudioDoorway) => {
+      setMapOpen(false);
+      setMenuOpen(false);
+      if (doorway.entryKind === "wing") {
+        setActiveWing(doorway);
+        return;
+      }
+      setActiveWing(null);
+      if (doorway.route) {
+        void router.navigate({ to: doorway.route });
+      }
+    },
+    [router, setActiveWing, setMapOpen, setMenuOpen],
+  );
+
+  const handleEnterRouteFromWing = useCallback(
+    (route: string) => {
+      setActiveWing(null);
+      setMapOpen(false);
+      setMenuOpen(false);
+      void router.navigate({ to: route });
+    },
+    [router, setActiveWing, setMapOpen, setMenuOpen],
+  );
+
+  const handleSwitchToHallway = useCallback(() => {
+    setMapOpen(false);
+    setActiveWing(null);
+    if (pathname !== "/") {
+      void router.navigate({ to: "/" });
+    }
+  }, [pathname, router, setActiveWing, setMapOpen]);
 
   return (
-    <div className="app-shell h-dvh overflow-hidden bg-transparent text-foreground">
+    <div
+      className="app-shell studio-global-shell h-dvh w-screen overflow-hidden bg-transparent text-foreground"
+      data-theme-mode={mode}
+      data-studio-lighting={isDaylight ? "day" : "night"}
+    >
       <a
         href="#main-content"
         className="sr-only fixed left-4 top-4 z-[60] rounded-md bg-foreground px-4 py-2 text-sm font-semibold text-background focus:not-sr-only"
@@ -81,156 +123,193 @@ export function AppShell({ children }: { children: ReactNode }) {
         Skip to content
       </a>
 
-      {!isImmersive && (
-        <aside className="glass-card fixed inset-y-0 left-0 z-40 hidden w-64 flex-col border-r border-hairline bg-background/40 px-4 py-6 backdrop-blur-2xl lg:flex">
-          <div className="flex items-center justify-between px-2">
-            <Link
-              to="/"
-              aria-label="RADARMe home"
-              className="rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-gold"
-            >
-              <Logo size={30} />
-            </Link>
+      {/* Room / Page Content */}
+      <main id="main-content" className={isHallwayHome ? "h-full w-full" : "studio-room-viewport"}>
+        {isHallwayHome ? (
+          children
+        ) : (
+          <div className="studio-room-scroll">
+            <div className="mx-auto w-full max-w-6xl">{children}</div>
+          </div>
+        )}
+      </main>
+
+      {/* Global Unified Spatial HUD (Zero Top-Left Header, No Footer Nav Bar) */}
+      <div className="studio-hallway-hud studio-global-hud">
+        {/* Top-Right Expandable Studio Menu + Call Matrix */}
+        <header className="studio-hallway-topbar" aria-label="Studio Controls">
+          <div className="studio-hallway-menu-wrap">
             <button
               type="button"
-              aria-label="Open navigation"
-              className="rounded-lg p-2 text-muted-foreground hover:bg-surface-2 hover:text-foreground focus-visible:outline-2 focus-visible:outline-gold"
+              onClick={() => setMenuOpen((prev) => !prev)}
+              aria-expanded={menuOpen}
+              aria-controls="studio-expand-menu"
+              aria-label={menuOpen ? "Collapse studio menu" : "Expand studio menu"}
+              className={`studio-hallway-icon-btn ${menuOpen ? "is-active" : ""}`}
+              data-testid="studio-menu-toggle"
             >
-              <Menu size={18} aria-hidden />
+              {menuOpen ? <X size={16} aria-hidden /> : <LayoutGrid size={16} aria-hidden />}
+              <span>{menuOpen ? "Close" : "Menu"}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setMatrixActive((prev) => !prev)}
+              aria-pressed={matrixActive}
+              aria-label={
+                matrixActive ? "Dismiss Matrix AI Companion" : "Call The Matrix AI Companion"
+              }
+              className={`studio-hallway-call-btn ${matrixActive ? "is-active" : ""}`}
+              data-testid="call-matrix-button"
+            >
+              <PhoneCall size={15} aria-hidden />
+              <span>{matrixActive ? "Matrix Live" : "Call Matrix"}</span>
+            </button>
+
+            {menuOpen && (
+              <nav
+                id="studio-expand-menu"
+                aria-label="Expanded studio menu"
+                className="studio-hallway-menu-tray"
+              >
+                <button
+                  type="button"
+                  onClick={cycleThemeMode}
+                  aria-label={`Studio lighting: ${modeBadge}. Click to switch between Auto device sync, Day, and Night.`}
+                  className="studio-hallway-icon-btn"
+                  data-testid="theme-cycle-button"
+                >
+                  {mode === "system" ? (
+                    <MonitorSmartphone size={15} aria-hidden />
+                  ) : isDaylight ? (
+                    <Sun size={15} aria-hidden />
+                  ) : (
+                    <Moon size={15} aria-hidden />
+                  )}
+                  <span>{modeBadge}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMapOpen(true);
+                    setMenuOpen(false);
+                  }}
+                  aria-label="Open Studio Floorplan Map"
+                  className="studio-hallway-icon-btn"
+                >
+                  <Compass size={15} aria-hidden />
+                  <span className="studio-hallway-icon-label">Floorplan</span>
+                </button>
+
+                <Link
+                  to="/search"
+                  onClick={() => setMenuOpen(false)}
+                  aria-label="Search studio"
+                  className="studio-hallway-icon-btn"
+                >
+                  <Search size={15} aria-hidden />
+                  <span className="studio-hallway-icon-label">Search</span>
+                </Link>
+
+                <Link
+                  to="/profile"
+                  onClick={() => setMenuOpen(false)}
+                  aria-label="Artist profile"
+                  className="studio-hallway-icon-btn"
+                >
+                  <UserRound size={15} aria-hidden />
+                  <span className="studio-hallway-icon-label">Profile</span>
+                </Link>
+
+                <Link
+                  to="/settings"
+                  onClick={() => setMenuOpen(false)}
+                  aria-label="Studio settings"
+                  className="studio-hallway-icon-btn"
+                >
+                  <Settings size={15} aria-hidden />
+                  <span className="studio-hallway-icon-label">Settings</span>
+                </Link>
+              </nav>
+            )}
+          </div>
+        </header>
+
+        {/* Global Bottom-Left Floating STAY AKTIV Emblem & Bottom-Right HALLWAY | MAP Switch */}
+        <div className="studio-hallway-bottom">
+          <Link
+            to="/"
+            onClick={() => {
+              setMapOpen(false);
+              setActiveWing(null);
+            }}
+            aria-label="STAY AKTIV Studio Hallway Home"
+            className="studio-hallway-floating-logo pointer-events-auto"
+            data-testid="studio-floating-logo"
+          >
+            <Logo size={68} animated />
+          </Link>
+
+          <div className="studio-hallway-mode-switch" role="tablist" aria-label="Studio view mode">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={isHallwayHome && !mapOpen && !activeWing}
+              onClick={handleSwitchToHallway}
+              className={`studio-hallway-mode-btn ${isHallwayHome && !mapOpen && !activeWing ? "is-active" : ""}`}
+              data-testid="hallway-home-tab"
+            >
+              Hallway
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mapOpen}
+              onClick={() => {
+                setActiveWing(null);
+                setMapOpen(true);
+              }}
+              className={`studio-hallway-mode-btn ${mapOpen ? "is-active" : ""}`}
+              data-testid="hallway-map-tab"
+            >
+              <MapIcon size={13} aria-hidden />
+              <span>Map</span>
             </button>
           </div>
+        </div>
 
-          <div className="mt-9 px-2 text-[10px] font-semibold uppercase tracking-[0.22em] text-muted-foreground">
-            Ecosystem
-          </div>
-          <nav aria-label="Ecosystem" className="mt-3 flex flex-1 flex-col gap-1">
-            {primaryNav.map((item) => {
-              const active = item.to === "/" ? pathname === "/" : pathname.startsWith(item.to);
-              const Icon = item.icon;
-              return (
-                <Link
-                  key={item.to}
-                  to={item.to}
-                  aria-current={active ? "page" : undefined}
-                  className={cn(
-                    "group flex items-center gap-3 rounded-2xl px-3 py-3.5 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-gold",
-                    active
-                      ? "bg-foreground text-background"
-                      : "text-muted-foreground hover:bg-surface-2 hover:text-foreground",
-                  )}
-                >
-                  <Icon size={17} strokeWidth={1.8} aria-hidden />
-                  <span className="min-w-0 flex-1">
-                    <span className="block font-medium">{item.label}</span>
-                    <span
-                      className={cn(
-                        "mt-0.5 block truncate text-[11px]",
-                        active ? "text-background/60" : "text-muted-foreground",
-                      )}
-                    >
-                      {item.description}
-                    </span>
-                  </span>
-                  {active && <ChevronRight size={14} aria-hidden />}
-                </Link>
-              );
-            })}
-          </nav>
+        {/* Spatial Matrix AI Companion Request Console (Active across Hallway & Rooms) */}
+        <MatrixCompanionHUD
+          visible={matrixActive && !mapOpen && !activeWing}
+          anchorPos={matrixScreenPos}
+          isRoomMode={!isHallwayHome}
+          onDismiss={() => setMatrixActive(false)}
+          onWalkToDoorway={handleWalkToDoorway}
+          onOpenMap={() => setMapOpen(true)}
+          onSwitchLighting={(next) => setMode(next)}
+        />
+      </div>
 
-          <div className="border-t border-hairline pt-3">
-            <Link
-              to="/profile"
-              className="flex items-center gap-3 rounded-2xl px-3 py-3.5 text-sm text-muted-foreground hover:bg-surface-2 hover:text-foreground focus-visible:outline-2 focus-visible:outline-gold"
-            >
-              <span className="grid size-8 place-items-center rounded-full bg-surface-2 text-xs font-semibold text-foreground">
-                AM
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block font-medium text-foreground">Artist profile</span>
-                <span className="block truncate text-[11px]">Manage your signal</span>
-              </span>
-              <Settings size={15} aria-hidden />
-            </Link>
-          </div>
-        </aside>
+      {/* Twin-Door Branch Hallway Overlay (<hallway pointing to 2 doors>) */}
+      {activeWing && !mapOpen && (
+        <TwinDoorHallway
+          wing={activeWing}
+          onEnterRoute={handleEnterRouteFromWing}
+          onClose={() => setActiveWing(null)}
+        />
       )}
 
-      <div className={cn("h-full", !isImmersive && "lg:pl-64")}>
-        {!isImmersive && (
-          <header className="glass-card sticky top-0 z-30 flex min-h-16 items-center justify-between rounded-none border-x-0 border-t-0 bg-background/40 px-4 backdrop-blur-2xl sm:px-7 lg:px-10">
-            <div className="flex items-center gap-3">
-              <Link
-                to="/"
-                aria-label="RADARMe home"
-                className="rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-gold"
-              >
-                <Logo size={28} />
-              </Link>
-              <AIBot />
-            </div>
-            <div className="flex items-center gap-1">
-              <Link
-                to="/"
-                aria-label="Return to Studio Hallway"
-                className="mr-1 inline-flex items-center gap-1.5 rounded-full border border-hairline bg-surface-2 px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-surface-3 focus-visible:outline-2 focus-visible:outline-gold lg:hidden"
-              >
-                <Home size={14} aria-hidden />
-                <span>Hallway</span>
-              </Link>
-              <Link
-                to="/search"
-                aria-label="Search RADARMe"
-                className="rounded-lg p-2.5 text-muted-foreground hover:bg-surface-2 hover:text-foreground focus-visible:outline-2 focus-visible:outline-gold"
-              >
-                <Search size={18} aria-hidden />
-              </Link>
-              <Link
-                to="/notifications"
-                aria-label="Notifications"
-                className="rounded-lg p-2.5 text-muted-foreground hover:bg-surface-2 hover:text-foreground focus-visible:outline-2 focus-visible:outline-gold"
-              >
-                <Bell size={18} aria-hidden />
-              </Link>
-              <Link
-                to="/profile"
-                aria-label="Your profile"
-                className="rounded-lg p-2.5 text-muted-foreground hover:bg-surface-2 hover:text-foreground focus-visible:outline-2 focus-visible:outline-gold"
-              >
-                <UserRound size={18} aria-hidden />
-              </Link>
-              <Link
-                to="/intelligence/chat"
-                aria-label="Ask RADAR"
-                className="ml-1 hidden items-center gap-2 rounded-full bg-foreground px-3.5 py-2 text-xs font-semibold text-background transition-[background-color,color,box-shadow] duration-200 hover:bg-white hover:text-black hover:shadow-[0_0_0_1px_rgb(192_192_192_/_0.85),0_8px_24px_rgb(192_192_192_/_0.28)] focus-visible:outline-2 focus-visible:outline-gold sm:flex"
-              >
-                <Sparkles size={14} aria-hidden />
-                Ask RADAR
-              </Link>
-            </div>
-          </header>
-        )}
-
-        <main
-          id="main-content"
-          className={cn(
-            pathname === "/"
-              ? "h-full w-full overflow-hidden"
-              : isImmersive
-                ? "h-full w-full overflow-y-auto"
-                : "app-content-scroll mx-auto h-[calc(100dvh-4rem)] w-full max-w-[1440px] overflow-y-auto px-4 pb-24 sm:px-7 lg:px-10 lg:pb-8",
-          )}
-          style={
-            isImmersive
-              ? undefined
-              : {
-                  paddingBottom: "max(5.5rem, env(safe-area-inset-bottom))",
-                }
-          }
-        >
-          {children}
-        </main>
-        {!isImmersive && <BottomNav />}
-      </div>
+      {/* Architectural Studio Floorplan Map */}
+      {mapOpen && (
+        <StudioFloorplanMap
+          currentAngle={currentAngle}
+          isDaylight={isDaylight}
+          onWalkToDoorway={handleWalkToDoorway}
+          onEnterRoom={handleEnterDoorway}
+          onClose={() => setMapOpen(false)}
+        />
+      )}
     </div>
   );
 }

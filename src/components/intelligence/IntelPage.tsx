@@ -43,27 +43,18 @@ export function IntelPage({
         />
       </div>
 
-      <header
-        className="relative mx-auto flex max-w-screen-md items-center justify-between px-4 sm:px-6"
-        style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}
-      >
-        <Link
-          to={hideBack ? "/" : "/intelligence"}
-          aria-label={hideBack ? "Exit RADAR Intelligence" : "Back to Intelligence"}
-          className="grid h-11 w-11 place-items-center rounded-full bg-surface-2 text-muted-foreground hover:text-foreground hairline transition-[color,background-color,transform] duration-200 active:scale-95 focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <ArrowLeft size={18} />
-        </Link>
-        <div className="flex items-center gap-1.5">
-          <Sparkles size={12} className="text-gold" />
-          <span className="text-[10px] font-semibold uppercase tracking-[0.28em] text-muted-foreground">
-            RADAR Intelligence
-          </span>
-        </div>
-        <span aria-hidden className="h-11 w-11" />
-      </header>
-
-      <div className="relative mx-auto max-w-screen-md px-4 pb-32 pt-6 sm:px-6">
+      <div className="relative mx-auto max-w-screen-md px-4 pb-10 pt-2 sm:px-6">
+        {!hideBack && (
+          <div className="mb-4 flex items-center gap-2">
+            <Link
+              to="/intelligence"
+              className="inline-flex items-center gap-1.5 rounded-full border border-hairline bg-surface-2 px-3 py-1.5 text-xs text-muted-foreground hover:text-foreground"
+            >
+              <ArrowLeft size={14} aria-hidden />
+              <span>Intelligence Room</span>
+            </Link>
+          </div>
+        )}
         <div className="flex items-start gap-4 animate-hero-in">
           {icon && (
             <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-surface-2 text-gold hairline">

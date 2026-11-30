@@ -74,7 +74,7 @@ export function getFocusPose(
 /** Shortest signed angular delta in [-PI, PI] from `from` to `to`. */
 export function shortestAngleDelta(from: number, to: number): number {
   const twoPi = Math.PI * 2;
-  let diff = ((to - from) % twoPi + twoPi) % twoPi;
+  let diff = (((to - from) % twoPi) + twoPi) % twoPi;
   if (diff > Math.PI) diff -= twoPi;
   return diff;
 }
@@ -122,7 +122,11 @@ export function easeExpoOut(t: number): number {
  * Per-component focus glide easing so tangential camera travel leads
  * while the yaw turn lags smoothly into alignment.
  */
-export function interpolateFocusPose(from: CameraPose, to: CameraPose, progress: number): CameraPose {
+export function interpolateFocusPose(
+  from: CameraPose,
+  to: CameraPose,
+  progress: number,
+): CameraPose {
   const t = Math.max(0, Math.min(1, progress));
   const kTh = easeQuartOut(t);
   const kYaw = easeQuadOut(t);

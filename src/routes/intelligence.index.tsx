@@ -239,7 +239,7 @@ function IntelHome() {
         to="/"
         className="mx-auto mt-2 inline-flex items-center gap-1 text-[12px] text-muted-foreground hover:text-foreground"
       >
-        Exit to RADARMe <ArrowUpRight size={12} />
+        Return to Hallway <ArrowUpRight size={12} />
       </Link>
     </IntelPage>
   );
