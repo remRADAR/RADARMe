@@ -11,7 +11,7 @@ type Item = {
 };
 
 const items: Item[] = [
-  { to: "/", label: "Home", icon: Home },
+  { to: "/", label: "Hallway", icon: Home },
   { to: "/radarmusic", label: "RADARMusic", icon: Music2 },
   { to: "/motherland", label: "Motherland", icon: Users },
   { to: "/market", label: "Market", icon: ShoppingBag },

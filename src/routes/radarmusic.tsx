@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowUpRight, Disc3, FileUp, ListMusic } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Disc3, FileUp, ListMusic } from "lucide-react";
+import { MusicFirstStage } from "@/components/music/MusicFirstStage";
 
 export const Route = createFileRoute("/radarmusic")({
   head: () => ({
@@ -14,7 +15,20 @@ export const Route = createFileRoute("/radarmusic")({
 function RADARMusicEntry() {
   return (
     <div className="min-h-[calc(100svh-1rem)] space-y-8 py-6 sm:py-10">
-      <section className="glass relative flex min-h-[58svh] flex-col justify-end overflow-hidden rounded-[2rem] p-6 sm:p-10 lg:p-14">
+      <div className="flex items-center justify-between gap-3">
+        <Link
+          to="/"
+          className="inline-flex min-h-10 items-center gap-2 rounded-full border border-hairline bg-surface-2 px-4 text-xs font-medium text-foreground transition-colors hover:bg-surface-3"
+        >
+          <ArrowLeft size={14} aria-hidden />
+          Back to Hallway
+        </Link>
+        <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
+          Room 01 · RADARMusic
+        </span>
+      </div>
+
+      <section className="glass relative flex min-h-[42svh] flex-col justify-end overflow-hidden rounded-[2rem] p-6 sm:p-10 lg:p-14">
         <div
           className="absolute inset-0 bg-[radial-gradient(circle_at_80%_20%,color-mix(in_oklab,var(--gold)_22%,transparent),transparent_42%)]"
           aria-hidden
@@ -33,6 +47,9 @@ function RADARMusicEntry() {
           </p>
         </div>
       </section>
+
+      <MusicFirstStage />
+
       <section className="grid gap-3 sm:grid-cols-3">
         <MusicAction
           to="/hub/distribution"

@@ -46,7 +46,8 @@ export function FramerOpening({ onComplete }: { onComplete: () => void }) {
 
   useEffect(() => {
     try {
-      if (window.sessionStorage.getItem(STORAGE_KEY)) {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("autostart") === "1" || window.sessionStorage.getItem(STORAGE_KEY)) {
         onComplete();
         return;
       }

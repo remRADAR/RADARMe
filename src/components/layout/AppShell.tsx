@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { Logo } from "@/components/brand/Logo";
 import { AIBot } from "@/components/AIBot/AIBot";
+import { BottomNav } from "@/components/layout/BottomNav";
 import { cn } from "@/lib/utils";
 
 type PrimaryNavItem = {
@@ -28,7 +29,7 @@ type PrimaryNavItem = {
 };
 
 const primaryNav: PrimaryNavItem[] = [
-  { to: "/", label: "Dashboard", description: "Your artist command centre", icon: Home },
+  { to: "/", label: "Studio Hallway", description: "Walk rooms & windows", icon: Home },
   {
     to: "/radarmusic",
     label: "RADARMusic",
@@ -58,13 +59,14 @@ const primaryNav: PrimaryNavItem[] = [
 ];
 
 /**
- * Product frame for the RADARMe ecosystem. Authentication and onboarding keep
- * their focused layouts; the core product gets an adaptive desktop rail and
- * the existing mobile bottom navigation.
+ * Product frame for the RADARMe ecosystem. The root 3D Studio Hallway (/),
+ * intelligence, auth, and onboarding keep full-bleed layouts; inner rooms get
+ * the adaptive desktop rail and mobile navigation.
  */
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const isImmersive =
+    pathname === "/" ||
     pathname.startsWith("/intelligence") ||
     pathname.startsWith("/welcome") ||
     pathname.startsWith("/auth") ||
@@ -168,6 +170,14 @@ export function AppShell({ children }: { children: ReactNode }) {
             </div>
             <div className="flex items-center gap-1">
               <Link
+                to="/"
+                aria-label="Return to Studio Hallway"
+                className="mr-1 inline-flex items-center gap-1.5 rounded-full border border-hairline bg-surface-2 px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-surface-3 focus-visible:outline-2 focus-visible:outline-gold lg:hidden"
+              >
+                <Home size={14} aria-hidden />
+                <span>Hallway</span>
+              </Link>
+              <Link
                 to="/search"
                 aria-label="Search RADARMe"
                 className="rounded-lg p-2.5 text-muted-foreground hover:bg-surface-2 hover:text-foreground focus-visible:outline-2 focus-visible:outline-gold"
@@ -203,16 +213,23 @@ export function AppShell({ children }: { children: ReactNode }) {
         <main
           id="main-content"
           className={cn(
-            isImmersive
-              ? "h-full w-full overflow-y-auto"
-              : "app-content-scroll mx-auto h-[calc(100dvh-4rem)] w-full max-w-[1440px] overflow-y-auto px-4 sm:px-7 lg:px-10",
+            pathname === "/"
+              ? "h-full w-full overflow-hidden"
+              : isImmersive
+                ? "h-full w-full overflow-y-auto"
+                : "app-content-scroll mx-auto h-[calc(100dvh-4rem)] w-full max-w-[1440px] overflow-y-auto px-4 pb-24 sm:px-7 lg:px-10 lg:pb-8",
           )}
-          style={{
-            paddingBottom: "env(safe-area-inset-bottom)",
-          }}
+          style={
+            isImmersive
+              ? undefined
+              : {
+                  paddingBottom: "max(5.5rem, env(safe-area-inset-bottom))",
+                }
+          }
         >
           {children}
         </main>
+        {!isImmersive && <BottomNav />}
       </div>
     </div>
   );

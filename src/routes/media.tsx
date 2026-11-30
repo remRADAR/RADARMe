@@ -1,5 +1,12 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowUpRight, BookOpen, Play, Search, Sparkles } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, BookOpen, Play, Search, Sparkles } from "lucide-react";
+import { lazy, Suspense } from "react";
+
+const AnnouncementRibbon = lazy(() =>
+  import("@/components/home/AnnouncementRibbon").then(({ AnnouncementRibbon }) => ({
+    default: AnnouncementRibbon,
+  })),
+);
 
 export const Route = createFileRoute("/media")({
   head: () => ({
@@ -14,7 +21,20 @@ export const Route = createFileRoute("/media")({
 function Media() {
   return (
     <div className="min-h-[calc(100svh-1rem)] space-y-8 py-6 sm:py-10">
-      <section className="glass relative flex min-h-[48svh] flex-col justify-end overflow-hidden rounded-[2rem] p-6 sm:p-10 lg:p-14">
+      <div className="flex items-center justify-between gap-3">
+        <Link
+          to="/"
+          className="inline-flex min-h-10 items-center gap-2 rounded-full border border-hairline bg-surface-2 px-4 text-xs font-medium text-foreground transition-colors hover:bg-surface-3"
+        >
+          <ArrowLeft size={14} aria-hidden />
+          Back to Hallway
+        </Link>
+        <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
+          Room 02 · Media &amp; Broadcast
+        </span>
+      </div>
+
+      <section className="glass relative flex min-h-[40svh] flex-col justify-end overflow-hidden rounded-[2rem] p-6 sm:p-10 lg:p-14">
         <Sparkles className="relative mb-auto text-gold" size={40} strokeWidth={1.5} aria-hidden />
         <div className="relative max-w-2xl">
           <p className="mb-4 text-xs font-semibold uppercase tracking-[0.24em] text-gold">
@@ -29,6 +49,11 @@ function Media() {
           </p>
         </div>
       </section>
+
+      <Suspense fallback={<div className="min-h-40" aria-hidden="true" />}>
+        <AnnouncementRibbon />
+      </Suspense>
+
       <div className="grid gap-3 sm:grid-cols-3">
         <MediaAction
           to="/network/magazine"

@@ -5,15 +5,13 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
 export default defineConfig({
-  // Preview deployments may be mounted below a path rather than at /. Relative URLs keep assets resolvable.
-  base: "./",
+  base: "/",
   plugins: [
     tailwindcss(),
     tanstackStart({ server: { entry: "server" } }),
     nitro({
-      preset: "cloudflare-module",
+      preset: "node-server",
       output: { dir: "dist", serverDir: "dist/server", publicDir: "dist/client" },
-      cloudflare: { nodeCompat: true, deployConfig: true },
     }),
     react(),
   ],
@@ -40,9 +38,8 @@ export default defineConfig({
     ignoreOutdatedRequests: true,
   },
   server: {
-    host: "::",
-    port: 8080,
-    // Leading dots allow the preview/proxy host and all of its subdomains.
-    allowedHosts: [".manus.computer", ".workers.dev"],
+    host: "0.0.0.0",
+    port: 3000,
+    allowedHosts: true,
   },
 });

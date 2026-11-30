@@ -15,7 +15,7 @@ export const Route = createFileRoute("/settings")({
 });
 
 function SettingsPage() {
-  const { theme, toggle } = useTheme();
+  const { theme, mode, setMode, toggle } = useTheme();
   const { signOut } = useAuth();
   const dark = theme === "dark";
 
@@ -35,7 +35,7 @@ function SettingsPage() {
         </div>
       </div>
 
-      <Group label="Appearance">
+      <Group label="Appearance & Hallway Daylight">
         <li>
           <button
             type="button"
@@ -46,9 +46,14 @@ function SettingsPage() {
               {dark ? <Moon size={16} /> : <Sun size={16} />}
             </span>
             <span className="flex-1">
-              <span className="block text-sm font-medium">Theme</span>
+              <span className="block text-sm font-medium">Studio Lighting</span>
               <span className="block text-xs text-muted-foreground">
-                {dark ? "Dark (default)" : "Light"} — tap to switch
+                {mode === "system"
+                  ? `Synced with device (${dark ? "Night" : "Day"})`
+                  : dark
+                    ? "Night Studio"
+                    : "Daylight Studio"}{" "}
+                — tap to switch
               </span>
             </span>
             <span
@@ -66,6 +71,27 @@ function SettingsPage() {
               />
             </span>
           </button>
+        </li>
+        <li className="flex items-center justify-between gap-2 px-4 py-3">
+          <span className="text-xs text-muted-foreground">Screen mode source</span>
+          <div className="flex items-center gap-1.5">
+            {(["system", "light", "dark"] as const).map((opt) => (
+              <button
+                key={opt}
+                type="button"
+                onClick={() => setMode(opt)}
+                aria-pressed={mode === opt}
+                className={[
+                  "rounded-full px-3 py-1.5 text-[11px] font-medium uppercase tracking-[0.1em] transition-colors",
+                  mode === opt
+                    ? "bg-foreground text-background"
+                    : "bg-surface-2 text-muted-foreground hover:text-foreground",
+                ].join(" ")}
+              >
+                {opt === "system" ? "Device" : opt === "light" ? "Day" : "Night"}
+              </button>
+            ))}
+          </div>
         </li>
       </Group>
 
