@@ -79,7 +79,19 @@ for name, size in [tuple(x.split(":")) for x in sys.argv[2:]]:
     canvas.save(brand / name, optimize=True)
 `;
   const args = stale.map(([n, s]) => `${n}:${s}`);
-  execFileSync("python3", ["-c", py, brand, ...args], { stdio: "inherit" });
+  try {
+    execFileSync("python3", ["-c", py, brand, ...args], { stdio: "inherit" });
+  } catch {
+    // Neither sharp nor Pillow is available. This is a build-time convenience,
+    // not a correctness requirement: the icons are committed, and the app
+    // references them by path. Failing the whole build here would take the
+    // site down over a missing image resizer, so warn and carry on.
+    console.warn(
+      "[icons] could not derive icons: neither sharp nor Python Pillow is available. " +
+        "The committed icons are used as-is. Install sharp (npm i sharp) to regenerate.",
+    );
+    process.exit(0);
+  }
 }
 
 console.log(`[icons] derived ${stale.length} icon(s)`);
