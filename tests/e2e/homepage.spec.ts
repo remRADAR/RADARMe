@@ -178,7 +178,9 @@ test.describe("Music Studio Hallway & Unified Studio Frame", () => {
     await expect(page.getByText(/Ship your music everywhere/i)).toHaveCount(0);
   });
 
-  test("renders the distribution studio when a session is present", async ({ page }) => {
+  test("a forged localStorage session does not unlock the studio", async ({ page }) => {
+    // The old gate trusted this key. It must now be inert: the server reads an
+    // HttpOnly signed cookie, which page scripts cannot write.
     await page.addInitScript(() => {
       localStorage.setItem(
         "radarme.session.v1",
@@ -199,9 +201,45 @@ test.describe("Music Studio Hallway & Unified Studio Frame", () => {
       );
     });
     await page.goto("/distribution");
-    await expect(page.getByText(/Ship your music everywhere/i)).toBeVisible({ timeout: 12_000 });
-    await expect(page.getByText(/RADARKit/i).first()).toBeVisible();
-    // The restricted gate must be gone once signed in.
-    await expect(page.getByText(/Room 05 · Restricted/i)).toHaveCount(0);
+    // Still gated — the studio markup must never be sent.
+    await expect(page.getByText(/Room 05 · Restricted/i)).toBeVisible({ timeout: 12_000 });
+    await expect(page.getByText(/Ship your music everywhere/i)).toHaveCount(0);
+  });
+
+  test("a forged session cookie is rejected by the server", async ({ page, context }) => {
+    // A well-formed but unsigned token: the shape is right, the signature is not.
+    await context.addCookies([
+      {
+        name: "radarme_session",
+        value:
+          "eyJzdWIiOiJmb3JnZWQiLCJlbWFpbCI6ImV2aWxAdGVzdCIsImlhdCI6MSwiZXhwIjo5OTk5OTk5OTk5fQ.deadbeef",
+        domain: "127.0.0.1",
+        path: "/",
+      },
+    ]);
+    await page.goto("/distribution");
+    await expect(page.getByText(/Room 05 · Restricted/i)).toBeVisible({ timeout: 12_000 });
+    await expect(page.getByText(/Ship your music everywhere/i)).toHaveCount(0);
+  });
+
+  test("a wrong access password is refused and does not unlock the studio", async ({ page }) => {
+    await page.goto("/distribution");
+    await expect(page.getByText(/Room 05 · Restricted/i)).toBeVisible({ timeout: 12_000 });
+
+    // Wait for hydration before interacting. Clicking an un-hydrated form
+    // triggers a native submit that reloads the page and clears the field,
+    // which would make this test pass for the wrong reason.
+    await page.waitForLoadState("networkidle");
+
+    const field = page.getByLabel(/Access password/i);
+    await field.fill("definitely-not-the-password");
+    await expect(field).toHaveValue("definitely-not-the-password");
+
+    await page.getByRole("button", { name: /Unlock studio/i }).click();
+
+    // The server refuses; the gate stays and the studio is never rendered.
+    await expect(page.getByRole("alert")).toBeVisible({ timeout: 12_000 });
+    await expect(page.getByRole("alert")).toContainText(/not correct|not open yet/i);
+    await expect(page.getByText(/Ship your music everywhere/i)).toHaveCount(0);
   });
 });

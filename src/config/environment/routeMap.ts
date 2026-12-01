@@ -96,7 +96,7 @@ export const ENVIRONMENT_ROUTES: RouteEntry[] = [
     environment: true,
     responsibility:
       "Restricted professional studio: release operations, DSP delivery, RADARKit entrance.",
-    gap: "Route exists and renders the restricted studio. Access is gated in the interface only \u2014 server-side enforcement is still required before this room carries sensitive data.",
+    gap: "Access is enforced on the server: the loader reads an HttpOnly HMAC-signed session cookie and the studio markup is only produced when it verifies. The unlock password is compared against a SHA-256 digest in the server environment, in constant time. Remaining gap: there is no user table, so the studio is unlocked by one shared access password rather than per-artist accounts, and RADARME_SESSION_SECRET must be set in production or sessions will not survive a restart.",
   },
   {
     path: "/motherland",
