@@ -12,7 +12,38 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import Mochi from "@/vendor/mochi/Mochi";
+import { loadMochi } from "@/vendor/mochi/Mochi";
+
+/**
+ * The figure is a Framer module fetched from its CDN at runtime. It is
+ * browser-only, so it is never resolved by the SSR bundle: the frame, glow and
+ * ring render on the server, and the figure mounts into them on the client.
+ */
+function MochiFigure(props: Record<string, unknown>) {
+  const host = useRef<HTMLSpanElement | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    let root: { unmount: () => void } | null = null;
+    (async () => {
+      const [{ createRoot }, React, Mochi] = await Promise.all([
+        import("react-dom/client"),
+        import("react"),
+        loadMochi(),
+      ]);
+      if (cancelled || !host.current) return;
+      root = createRoot(host.current);
+      root.render(React.createElement(Mochi, props));
+    })().catch(() => {
+      /* the frame still renders; the figure simply stays absent */
+    });
+    return () => {
+      cancelled = true;
+      root?.unmount();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [JSON.stringify(props)]);
+  return <span ref={host} className="mochi-figure__mount" />;
+}
 import {
   appearanceForDate,
   msUntilNextChange,
@@ -185,7 +216,7 @@ export function MochiCompanion({ className }: MochiCompanionProps) {
       >
         <span className="mochi-figure__glow" aria-hidden="true" />
         <span className="mochi-figure__canvas">
-          <Mochi {...mochiProps} />
+          <MochiFigure {...mochiProps} />
         </span>
         <span className="mochi-figure__ring" aria-hidden="true" />
       </button>
