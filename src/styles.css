@@ -1707,6 +1707,73 @@ body {
   animation: studio-exit-close 900ms cubic-bezier(0.4, 0, 0.2, 1) both;
 }
 
+/* The universe beat: a light beam catches the visitor as the door opens. */
+.studio-hallway-transition.is-beam {
+  overflow: hidden;
+  background:
+    radial-gradient(
+      ellipse 38% 62% at 50% 42%,
+      rgba(214, 233, 255, 0.95),
+      rgba(125, 160, 220, 0.35) 45%,
+      transparent 72%,
+    ),
+    linear-gradient(180deg, rgba(6, 10, 22, 0.92), rgba(2, 4, 10, 0.97));
+  animation: studio-beam-entry 1000ms cubic-bezier(0.3, 0, 0.2, 1) both;
+}
+
+.studio-hallway-transition.is-beam::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -12%;
+  width: min(46vw, 420px);
+  height: 130%;
+  transform: translateX(-50%);
+  background: linear-gradient(
+    180deg,
+    rgba(240, 248, 255, 0.95),
+    rgba(147, 197, 253, 0.5) 55%,
+    transparent,
+  );
+  filter: blur(18px);
+  animation: studio-beam-shaft 1000ms cubic-bezier(0.3, 0, 0.2, 1) both;
+}
+
+@keyframes studio-beam-entry {
+  0% {
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes studio-beam-shaft {
+  0% {
+    opacity: 0;
+    transform: translateX(-50%) scaleY(0.2);
+  }
+  35% {
+    opacity: 1;
+    transform: translateX(-50%) scaleY(1);
+  }
+  100% {
+    opacity: 0.85;
+    transform: translateX(-50%) scaleY(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .studio-hallway-transition.is-beam,
+  .studio-hallway-transition.is-beam::before {
+    animation: none;
+    opacity: 1;
+  }
+}
+
 @keyframes studio-transition-in {
   from {
     opacity: 0;

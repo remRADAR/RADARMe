@@ -161,7 +161,8 @@ function StudioHallwayPage() {
       // The exit door is a closing door: it swings shut behind the visitor and
       // can be reopened to come back. The transition overlay carries that beat.
       setEnteringDoor(doorway);
-      const delay = reducedMotion ? 0 : doorway.isExit ? 900 : 620;
+      const isBeamEntry = doorway.route === "/radarmusic";
+      const delay = reducedMotion ? 0 : doorway.isExit ? 900 : isBeamEntry ? 1000 : 620;
       window.setTimeout(() => {
         if (doorway.isExit) {
           const external = doorway.subRooms.find((s) => s.externalUrl)?.externalUrl;
@@ -539,7 +540,13 @@ function StudioHallwayPage() {
         <div
           role="status"
           aria-live="polite"
-          className={`studio-hallway-transition ${enteringDoor.isExit ? "is-exit" : ""}`}
+          className={`studio-hallway-transition ${
+            enteringDoor.isExit
+              ? "is-exit"
+              : enteringDoor.route === "/radarmusic"
+                ? "is-beam"
+                : ""
+          }`}
         >
           <div className="space-y-2">
             <p

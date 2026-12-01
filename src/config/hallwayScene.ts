@@ -405,3 +405,51 @@ export function doorForRoom(scene: HallwayScene, roomId: RoomId): SceneDoor | un
 export function exitDoor(scene: HallwayScene): SceneDoor | undefined {
   return scene.doors.find((d) => d.isExit);
 }
+
+/* ------------------------------------------------------------------ */
+/* Look-back gallery — the wall face behind the visitor                */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The drive-hero set ships 47 portraits; the walk-in gallery hangs the
+ * first 12. The remaining portraits belong to the opposite wall face and
+ * are revealed when the visitor looks back. The renderer hangs these on
+ * the inner face; the data stays here so the zip set can grow in one place.
+ */
+export const BACK_GALLERY_SRCS: string[] = [
+  "/media/drive-hero/13-untitled-design-17.webp",
+  "/media/drive-hero/14-untitled-design-6.webp",
+  "/media/drive-hero/15-untitled-design-37.webp",
+  "/media/drive-hero/16-untitled-design-15.webp",
+  "/media/drive-hero/17-untitled-design-33.webp",
+  "/media/drive-hero/18-untitled-design-13.webp",
+  "/media/drive-hero/19-untitled-design-45.webp",
+  "/media/drive-hero/20-untitled-design-22.webp",
+  "/media/drive-hero/21-untitled-design-36.webp",
+  "/media/drive-hero/22-untitled-design-11.webp",
+  "/media/drive-hero/23-untitled-design-35.webp",
+  "/media/drive-hero/24-untitled-design-8.webp",
+  "/media/drive-hero/25-untitled-design-18.webp",
+  "/media/drive-hero/26-untitled-design-38.webp",
+  "/media/drive-hero/27-untitled-design-44.webp",
+  "/media/drive-hero/28-untitled-design-47.webp",
+  "/media/drive-hero/29-untitled-design-2.webp",
+  "/media/drive-hero/30-untitled-design-27.webp",
+  "/media/drive-hero/31-untitled-design-28.webp",
+  "/media/drive-hero/32-untitled-design-1.webp",
+  "/media/drive-hero/33-untitled-design-34.webp",
+  "/media/drive-hero/34-untitled-design-12.webp",
+  "/media/drive-hero/35-untitled-design-24.webp",
+  "/media/drive-hero/36-untitled-design-32.webp",
+  "/media/drive-hero/37-untitled-design-14.webp",
+  "/media/drive-hero/38-untitled-design-3.webp",
+  "/media/drive-hero/39-untitled-design-41.webp",
+  "/media/drive-hero/40-untitled-design-48.webp",
+  "/media/drive-hero/41-untitled-design-30.webp",
+  "/media/drive-hero/42-untitled-design-16.webp",
+  "/media/drive-hero/43-untitled-design-9.webp",
+  "/media/drive-hero/44-untitled-design-19.webp",
+  "/media/drive-hero/45-untitled-design-5.webp",
+  "/media/drive-hero/46-untitled-design-46.webp",
+  "/media/drive-hero/47-untitled-design-43.webp",
+];

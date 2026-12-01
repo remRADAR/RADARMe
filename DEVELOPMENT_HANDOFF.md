@@ -6,6 +6,12 @@ RADARMe is a React 19 / TanStack Start prototype with deterministic mock service
 
 The main application root now begins with the bundled Framer-derived RADARCharts opening layer before revealing the dashboard.
 
+## Entry Feelings + Look-back Gallery Data
+
+- Door openings now carry a feeling. The parallel universe door (`/radarmusic`) enters through a light beam: a bright shaft catches the visitor for a full second before the galaxy takes over (`.studio-hallway-transition.is-beam` in `src/styles.css`, keyed in `src/routes/index.tsx`). Normal rooms keep the plain open-and-enter beat, and the exit keeps its closing-door beat. Reduced-motion visitors skip the beam animation.
+- Staged `BACK_GALLERY_SRCS` in `src/config/hallwayScene.ts`: the 35 drive-hero portraits (13-47) that the walk-in gallery does not hang. These are the images for the wall face behind the visitor, revealed on look-back. The renderer pass to hang them on the inner face is the next slice.
+- Not yet verified in this session: `npm run build`, `npx tsc --noEmit`, browser QA. Run `npm run verify` before the next deploy.
+
 ## GL Wing Passageway
 
 - The twin-door wing DOM overlay (`TwinDoorHallway`) is removed. Entering a wing now opens an enclosed Three.js passageway that reads as the same studio hallway: the entry door swings shut behind the visitor, the camera glides down a narrow enclosed corridor, and two accent-lit doors with painted plaques stand at the end.
