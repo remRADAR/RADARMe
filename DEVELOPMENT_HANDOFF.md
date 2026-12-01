@@ -6,6 +6,13 @@ RADARMe is a React 19 / TanStack Start prototype with deterministic mock service
 
 The main application root now begins with the bundled Framer-derived RADARCharts opening layer before revealing the dashboard.
 
+## GL Wing Passageway
+
+- The twin-door wing DOM overlay (`TwinDoorHallway`) is removed. Entering a wing now opens an enclosed Three.js passageway that reads as the same studio hallway: the entry door swings shut behind the visitor, the camera glides down a narrow enclosed corridor, and two accent-lit doors with painted plaques stand at the end.
+- Doors stay in the graphical language: hovering cracks a door open and brightens its accent glow; clicking travels to the branch route or opens the external site. Turning around and clicking the closed door you came through, or pressing Esc, returns to the main hallway. No web-styled cards, buttons, or copy panels remain in the passage.
+- New component: `src/components/hallway/WingPassage3D.tsx` (wired into AppShell in place of `TwinDoorHallway`, which is deleted). Screen-reader access to the two destinations and the exit is preserved via sr-only controls.
+- Not yet verified in this session: `npm run build`, `npx tsc --noEmit`, browser QA. Run `npm run verify` before the next deploy.
+
 ## GL Room Pass (Universe + RADARRoom)
 
 - The RADARMusic Parallel Universe is now buttonless on screen: the bottom celestial console and its Open button were removed, star waypoints render as tiny pinpoint dots locked to the WebGL star coordinates, and the lunar photo emblem remains as the only navigation, resized small.

@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import { MochiCompanion } from "@/components/mochi/MochiCompanion";
 import { StudioFloorplanMap } from "@/components/hallway/StudioFloorplanMap";
-import { TwinDoorHallway } from "@/components/hallway/TwinDoorHallway";
+import { WingPassage3D } from "@/components/hallway/WingPassage3D";
 import { StudioFrameProvider, useStudioFrame } from "@/components/layout/StudioFrameContext";
 import { type StudioDoorway } from "@/config/hallwayRegistry";
 import { studioAudio, type StudioAudioSnapshot } from "@/lib/studioAudio";
@@ -338,9 +338,9 @@ function StudioAppFrame({ children }: { children: ReactNode }) {
         </div>
       </div>
 
-      {/* Twin-Door Branch Hallway Overlay (<hallway pointing to 2 doors>) */}
+      {/* Twin-Door Branch Passageway — enclosed GL corridor with two doors */}
       {activeWing && !mapOpen && (
-        <TwinDoorHallway
+        <WingPassage3D
           wing={activeWing}
           onEnterRoute={handleEnterRouteFromWing}
           onClose={() => setActiveWing(null)}
