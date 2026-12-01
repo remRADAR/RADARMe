@@ -95,13 +95,23 @@ export function createD1Store(getDb: () => Promise<D1DatabaseLike | null>): User
 
   async function selectRow(sql: string, ...params: unknown[]): Promise<UserRow | undefined> {
     await ensureSchema();
-    const row = await (await db()).prepare(sql).bind(...params).first<UserRow>();
+    const row = await (
+      await db()
+    )
+      .prepare(sql)
+      .bind(...params)
+      .first<UserRow>();
     return row ?? undefined;
   }
 
   async function runDb(sql: string, ...params: unknown[]): Promise<number> {
     await ensureSchema();
-    const result = await (await db()).prepare(sql).bind(...params).run();
+    const result = await (
+      await db()
+    )
+      .prepare(sql)
+      .bind(...params)
+      .run();
     return changesOf(result);
   }
 
@@ -156,7 +166,9 @@ export function createD1Store(getDb: () => Promise<D1DatabaseLike | null>): User
 
     async countUsers() {
       await ensureSchema();
-      const row = await (await db())
+      const row = await (
+        await db()
+      )
         .prepare("SELECT COUNT(*) AS n FROM users")
         .first<{ n: number }>();
       return row?.n ?? 0;

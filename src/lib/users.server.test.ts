@@ -132,7 +132,10 @@ test("changing one artist's password does not affect another", async () => {
 });
 
 test("the stored hash is never the password itself", async () => {
-  const created = await createUser({ email: "plaintext@radarme.test", password: "visible-in-a-dump" });
+  const created = await createUser({
+    email: "plaintext@radarme.test",
+    password: "visible-in-a-dump",
+  });
   assert.equal(created.ok, true);
   if (!created.ok) return;
 
@@ -247,8 +250,14 @@ test("a partial profile patch does not clobber the other fields", async () => {
 });
 
 test("a duplicate handle is refused, not thrown", async () => {
-  const a = await createUser({ email: "handle.a@radarme.test", password: "a-long-enough-password" });
-  const b = await createUser({ email: "handle.b@radarme.test", password: "a-long-enough-password" });
+  const a = await createUser({
+    email: "handle.a@radarme.test",
+    password: "a-long-enough-password",
+  });
+  const b = await createUser({
+    email: "handle.b@radarme.test",
+    password: "a-long-enough-password",
+  });
   assert.equal(a.ok, true);
   assert.equal(b.ok, true);
   if (!a.ok || !b.ok) return;

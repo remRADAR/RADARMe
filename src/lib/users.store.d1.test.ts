@@ -147,8 +147,5 @@ test("the full account contract runs through the D1 driver", async () => {
 
 test("a missing binding produces an actionable error", async () => {
   const orphan = createD1Store(async () => null);
-  await assert.rejects(
-    () => orphan.findUserByEmail("nobody@radarme.test"),
-    /D1 binding `DB`/,
-  );
+  await assert.rejects(() => orphan.findUserByEmail("nobody@radarme.test"), /D1 binding `DB`/);
 });

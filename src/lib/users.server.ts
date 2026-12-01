@@ -44,9 +44,7 @@ function cloudflareEnv(): Record<string, unknown> | undefined {
 }
 
 function isWorkersRuntime(): boolean {
-  return (
-    typeof navigator !== "undefined" && navigator.userAgent === "Cloudflare-Workers"
-  );
+  return typeof navigator !== "undefined" && navigator.userAgent === "Cloudflare-Workers";
 }
 
 async function getD1Binding(): Promise<D1DatabaseLike | null> {
