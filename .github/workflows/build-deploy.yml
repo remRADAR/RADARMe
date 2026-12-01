@@ -55,23 +55,26 @@ jobs:
       - name: Architecture contract tests
         run: npm run test:contract
 
-      - name: Build production Worker
+      - name: Build production bundle
         run: npm run build
 
-      - name: Verify generated Wrangler bundle
+      # The build is a Nitro `node-server` preset (see vite.config.ts and
+      # dist/nitro.json). Assert what it actually emits - not a Cloudflare
+      # Worker bundle, which this build does not produce.
+      - name: Verify generated Nitro bundle
         run: |
           test -s dist/server/index.mjs
-          test -s dist/server/wrangler.json
-          test -s dist/client/_headers
-          node -e 'const fs = require("fs"); const config = JSON.parse(fs.readFileSync("dist/server/wrangler.json", "utf8")); if (config.main !== "index.mjs") process.exit(1); if (config.assets?.binding !== "ASSETS") process.exit(1); if (config.assets?.directory !== "../client") process.exit(1);'
+          test -s dist/client/index.html
+          test -s dist/nitro.json
+          node -e 'const fs = require("fs"); const n = JSON.parse(fs.readFileSync("dist/nitro.json", "utf8")); if (n.preset !== "node-server") { console.error("unexpected preset: " + n.preset); process.exit(1); } if (n.serverEntry !== "server/index.mjs") { console.error("unexpected serverEntry: " + n.serverEntry); process.exit(1); } if (n.publicDir !== "client") { console.error("unexpected publicDir: " + n.publicDir); process.exit(1); }'
 
       - name: Run end-to-end tests
         run: npm run test:e2e
 
-      - name: Package verified Worker bundle
-        run: tar -czf worker-bundle.tar.gz -C dist client server
+      - name: Package verified bundle
+        run: tar -czf worker-bundle.tar.gz -C dist client server nitro.json
 
-      - name: Upload verified Worker bundle
+      - name: Upload verified bundle
         uses: actions/upload-artifact@v4
         with:
           name: worker-bundle-${{ github.sha }}
@@ -80,7 +83,7 @@ jobs:
           retention-days: 7
 
   deploy:
-    name: Deploy to Cloudflare Workers
+    name: Deploy
     needs: build
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
@@ -88,38 +91,48 @@ jobs:
     environment:
       name: Production
     steps:
+      - name: Check deployment is configured
+        id: gate
+        run: |
+          if [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Deploy skipped: CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID are not set."
+          fi
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
       - name: Set up Node.js
+        if: steps.gate.outputs.configured == 'true'
         uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
 
-      - name: Install Wrangler
-        run: npm install --global wrangler@4.131.1
-
-      - name: Download verified Worker bundle
+      - name: Download verified bundle
+        if: steps.gate.outputs.configured == 'true'
         uses: actions/download-artifact@v4
         with:
           name: worker-bundle-${{ github.sha }}
           path: bundle
 
-      - name: Extract verified Worker bundle
+      - name: Extract verified bundle
+        if: steps.gate.outputs.configured == 'true'
         run: |
           mkdir -p dist
           tar -xzf bundle/worker-bundle.tar.gz -C dist
           test -s dist/server/index.mjs
-          test -s dist/server/wrangler.json
-          test -s dist/client/_headers
+          test -s dist/client/index.html
 
-      - name: Verify deployment credentials
+      # NOT YET WIRED. The build is a Nitro `node-server` preset and there is no
+      # wrangler config in the repository, so this bundle cannot be deployed to
+      # Cloudflare Workers as-is. Shipping it needs a Workers preset plus a
+      # wrangler.json - a deliberate infrastructure decision, not a CI tweak.
+      # Until then this step reports the gap instead of pretending to deploy.
+      - name: Deploy (not yet wired to this build output)
+        if: steps.gate.outputs.configured == 'true'
         run: |
-          test -n "$CLOUDFLARE_API_TOKEN"
-          test -n "$CLOUDFLARE_ACCOUNT_ID"
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-
-      - name: Deploy verified Worker
-        run: wrangler deploy --config dist/server/wrangler.json
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          echo "::warning::Deploy is not wired: the build is a Nitro node-server preset and no wrangler config exists."
+          echo "Add a Workers preset to vite.config.ts and a wrangler.json before enabling this step."
+          exit 1
