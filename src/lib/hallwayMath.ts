@@ -1,73 +1,119 @@
+/**
+ * RADARMe — Hallway Camera Math (WS-1)
+ * ====================================
+ *
+ * The hallway is one-sided: every door and every wall image lives on the outer
+ * wall. The camera therefore walks a lane biased toward the inner wall and
+ * looks forward-and-outward, so the gallery wall fills the frame.
+ *
+ * Three camera behaviours are defined here:
+ *
+ *   walk      — travelling down the corridor, gallery wall on the right
+ *   focus     — stopped in front of a door or frame, square to the wall
+ *   lookBack  — turned around, facing the wall behind the visitor
+ *
+ * All pure functions. No THREE, no DOM.
+ */
+
 export const HALLWAY_R_OUTER = 18;
 export const HALLWAY_R_INNER = 12.2;
 export const HALLWAY_WALL_HEIGHT = 6.2;
-export const HALLWAY_SLOT_COUNT = 36;
-export const HALLWAY_INNER_COUNT = 24;
-export const HALLWAY_STEP_ANGLE = (2 * Math.PI) / HALLWAY_SLOT_COUNT;
-export const HALLWAY_WALK_OFFSET_DESKTOP = 0.14;
-export const HALLWAY_WALK_OFFSET_PORTRAIT = 0.14 + 0.9 * HALLWAY_STEP_ANGLE;
-export const HALLWAY_FRAME_Y = 1.98;
-export const HALLWAY_FRAME_W = 1.38;
-export const HALLWAY_FRAME_H = 1.84;
+
+/** Radius the camera walks at. Biased toward the inner wall. */
+export const HALLWAY_WALK_RADIUS = 14.35;
+
+/** Eye height. */
+export const HALLWAY_EYE_Y = 1.72;
+
+/** Portrait phones sit slightly closer to the wall so the door still fills frame. */
+export const HALLWAY_WALK_RADIUS_MOBILE = 14.9;
+
+export const HALLWAY_FRAME_Y = 2.05;
+export const HALLWAY_FRAME_W = 1.42;
+export const HALLWAY_FRAME_H = 2.12;
+
+/** Yaw offset from the tangent, toward the outer wall. */
+export const HALLWAY_WALK_YAW = 0.62;
+export const HALLWAY_WALK_YAW_MOBILE = 0.5;
 
 export interface CameraPose {
+  /** Angle around the ring. */
   th: number;
+  /** Radius from the centre. */
   r: number;
+  /** Yaw relative to the tangent: + toward the outer wall. */
   yaw: number;
+  /** Eye height. */
   y: number;
+  /** Pitch, radians. */
   pitch: number;
 }
 
 export type HallwayWallSide = "outer" | "inner";
 
-export function getWalkOffset(isPortraitSmall: boolean): number {
-  return isPortraitSmall ? HALLWAY_WALK_OFFSET_PORTRAIT : HALLWAY_WALK_OFFSET_DESKTOP;
+export function isSmallScreenViewport(width: number, height: number): boolean {
+  if (width <= 819) return true;
+  if (height > width && width <= 1100) return true;
+  if (width > height && height <= 500) return true;
+  return false;
+}
+
+/** True when the viewport is a portrait phone — the tightest case. */
+export function isPortraitPhone(width: number, height: number): boolean {
+  return height > width && width <= 819;
+}
+
+export function getWalkRadius(isPortraitSmall: boolean): number {
+  return isPortraitSmall ? HALLWAY_WALK_RADIUS_MOBILE : HALLWAY_WALK_RADIUS;
 }
 
 export function getWalkPose(th: number, isPortraitSmall: boolean): CameraPose {
-  if (isPortraitSmall) {
-    return {
-      th,
-      r: 15.4,
-      yaw: -0.42,
-      y: 1.9,
-      pitch: -0.1,
-    };
-  }
   return {
     th,
-    r: 15.6,
-    yaw: -0.3,
-    y: 1.92,
-    pitch: -0.12,
+    r: getWalkRadius(isPortraitSmall),
+    yaw: isPortraitSmall ? HALLWAY_WALK_YAW_MOBILE : HALLWAY_WALK_YAW,
+    y: HALLWAY_EYE_Y,
+    pitch: -0.02,
   };
 }
 
+/**
+ * Pose for standing square in front of an anchor on the outer wall.
+ *
+ * The camera backs off to a distance that frames the whole door or frame at
+ * the current field of view, then looks straight at the wall.
+ */
 export function getFocusPose(
   targetTh: number,
-  side: HallwayWallSide,
+  _side: HallwayWallSide,
   isPortraitSmall: boolean,
   currentTh: number,
 ): CameraPose {
   const nearestTh = currentTh + shortestAngleDelta(currentTh, targetTh);
-  const offsetDist = isPortraitSmall ? 5.15 : 4.26;
-  const focusY = isPortraitSmall ? HALLWAY_FRAME_Y - 0.95 : HALLWAY_FRAME_Y - 0.48;
-
-  if (side === "outer") {
-    return {
-      th: nearestTh,
-      r: HALLWAY_R_OUTER - offsetDist,
-      yaw: Math.PI / 2,
-      y: focusY,
-      pitch: 0,
-    };
-  }
+  // Portrait needs more stand-off: narrower horizontal FOV.
+  const standOff = isPortraitSmall ? 4.35 : 3.55;
   return {
     th: nearestTh,
-    r: HALLWAY_R_INNER + offsetDist,
-    yaw: -Math.PI / 2,
-    y: focusY,
-    pitch: 0,
+    r: HALLWAY_R_OUTER - standOff,
+    yaw: Math.PI / 2,
+    y: isPortraitSmall ? 1.62 : 1.68,
+    pitch: 0.02,
+  };
+}
+
+/**
+ * Pose for turning around to face the wall behind the visitor.
+ *
+ * This is the "look behind" face. It is a pure yaw rotation of the walk pose —
+ * no translation, no new geometry — which is why it cannot crash: the camera
+ * never leaves the corridor lane.
+ */
+export function getLookBackPose(th: number, isPortraitSmall: boolean): CameraPose {
+  const walk = getWalkPose(th, isPortraitSmall);
+  return {
+    ...walk,
+    yaw: walk.yaw - Math.PI,
+    pitch: 0.0,
   };
 }
 
@@ -79,19 +125,46 @@ export function shortestAngleDelta(from: number, to: number): number {
   return diff;
 }
 
-/** Snap target angle to the next discrete corridor slot along the passage. */
-export function snapSlotAngle(
-  currentTarget: number,
+/** Snap a target angle to the nearest anchor angle. */
+export function snapToNearestAngle(target: number, angles: number[]): number {
+  if (angles.length === 0) return target;
+  let best = angles[0];
+  let bestDist = Infinity;
+  for (const a of angles) {
+    const d = Math.abs(shortestAngleDelta(target, a));
+    if (d < bestDist) {
+      bestDist = d;
+      best = a;
+    }
+  }
+  return best;
+}
+
+/** Step to the next anchor angle in a direction. */
+export function stepToAdjacentAngle(
+  current: number,
+  angles: number[],
   direction: 1 | -1,
-  walkOffset: number,
-  step = HALLWAY_STEP_ANGLE,
 ): number {
-  const slotIndex = Math.round((currentTarget - walkOffset) / step) - direction;
-  return slotIndex * step + walkOffset;
+  if (angles.length === 0) return current;
+  const sorted = [...angles].sort((a, b) => a - b);
+  const eps = 1e-4;
+
+  if (direction === 1) {
+    // Forward = increasing angle.
+    for (const a of sorted) {
+      if (shortestAngleDelta(current, a) > eps) return a;
+    }
+    return sorted[0] + Math.PI * 2;
+  }
+  for (let i = sorted.length - 1; i >= 0; i--) {
+    if (shortestAngleDelta(current, sorted[i]) < -eps) return sorted[i];
+  }
+  return sorted[sorted.length - 1] - Math.PI * 2;
 }
 
 /** Exponential follow damping with time constant `tau` (seconds). */
-export function dampValue(current: number, target: number, dt: number, tau = 0.36): number {
+export function dampValue(current: number, target: number, dt: number, tau = 0.28): number {
   if (dt <= 0) return current;
   const alpha = 1 - Math.exp(-dt / tau);
   return current + (target - current) * alpha;
@@ -119,21 +192,17 @@ export function easeExpoOut(t: number): number {
 }
 
 /**
- * Per-component focus glide easing so tangential camera travel leads
- * while the yaw turn lags smoothly into alignment.
+ * Per-component focus glide easing so tangential travel leads while the yaw
+ * turn lags smoothly into alignment.
  */
-export function interpolateFocusPose(
-  from: CameraPose,
-  to: CameraPose,
-  progress: number,
-): CameraPose {
+export function interpolateFocusPose(from: CameraPose, to: CameraPose, progress: number): CameraPose {
   const t = Math.max(0, Math.min(1, progress));
   const kTh = easeQuartOut(t);
   const kYaw = easeQuadOut(t);
   const kOther = easeCubicOut(t);
 
   return {
-    th: from.th + (to.th - from.th) * kTh,
+    th: from.th + shortestAngleDelta(from.th, to.th) * kTh,
     yaw: from.yaw + shortestAngleDelta(from.yaw, to.yaw) * kYaw,
     r: from.r + (to.r - from.r) * kOther,
     y: from.y + (to.y - from.y) * kOther,
@@ -141,7 +210,7 @@ export function interpolateFocusPose(
   };
 }
 
-/** Convert a cylindrical studio pose into world position and look-at target. */
+/** Convert a cylindrical pose into world position and look-at target. */
 export function poseToPositionAndLookAt(pose: CameraPose): {
   px: number;
   py: number;
@@ -156,10 +225,10 @@ export function poseToPositionAndLookAt(pose: CameraPose): {
   const py = pose.y;
   const pz = pose.r * sinTh;
 
-  // Tangent forward (walking forward decreases th)
-  const tx = sinTh;
-  const tz = -cosTh;
-  // Outward radial normal
+  // Tangent forward (walking forward increases th).
+  const tx = -sinTh;
+  const tz = cosTh;
+  // Outward radial normal.
   const nx = cosTh;
   const nz = sinTh;
 
@@ -179,9 +248,15 @@ export function poseToPositionAndLookAt(pose: CameraPose): {
   };
 }
 
-export function isSmallScreenViewport(width: number, height: number): boolean {
-  if (width <= 819) return true;
-  if (height > width && width <= 1100) return true;
-  if (width > height && height <= 500) return true;
-  return false;
+/**
+ * Field of view for a viewport. Portrait phones get a wider vertical FOV so the
+ * door still fits horizontally.
+ */
+export function fovForViewport(width: number, height: number): number {
+  if (height > width) {
+    const ratio = width / height;
+    // 0.46 (very tall) → 78°, 0.75 → 66°
+    return Math.round(58 + (0.75 - Math.min(0.75, ratio)) * 70);
+  }
+  return 56;
 }

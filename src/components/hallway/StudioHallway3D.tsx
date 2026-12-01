@@ -2,14 +2,13 @@ import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import {
-  ALL_HALLWAY_ANCHORS,
-  STUDIO_DOORWAYS,
-  STUDIO_WALL_FRAMES,
-  STUDIO_WINDOWS,
-  type HallwayAnchor,
-  type StudioDoorway,
-  type StudioWallFramePlaceholder,
-} from "@/config/hallwayRegistry";
+  buildHallwayScene,
+  sceneAnchors,
+  type HallwayScene,
+  type SceneAnchor,
+  type SceneDoor,
+  type SceneFrame,
+} from "@/config/hallwayScene";
 import {
   HALLWAY_FRAME_H,
   HALLWAY_FRAME_W,
@@ -19,28 +18,24 @@ import {
   HALLWAY_WALL_HEIGHT,
   dampValue,
   easeExpoOut,
+  fovForViewport,
   getFocusPose,
-  getWalkOffset,
   getWalkPose,
   interpolateFocusPose,
-  isSmallScreenViewport,
+  isPortraitPhone,
   poseToPositionAndLookAt,
-  snapSlotAngle,
+  stepToAdjacentAngle,
   type CameraPose,
 } from "@/lib/hallwayMath";
+import { computeTimeOfDay, type TimeOfDay } from "@/lib/timeOfDay";
 import type { Theme } from "@/lib/theme";
 import {
-  createAcousticWallTextures,
-  createContactShadowTexture,
-  createDoorFloorGlowTexture,
-  createDoorwaySignTexture,
-  createDrapeTexture,
-  createFloorTextures,
-  createLightShaftTexture,
-  createSkyBackdropTexture,
-  createWallLabelTexture,
-  getStudioPalette,
-} from "./studioTextures";
+  createBirdTexture,
+  createDoorSignTexture,
+  createFrameLabelTexture,
+  createSigilTexture,
+  createSkyTexture,
+} from "./hallwayTextures";
 
 export interface ScreenRect {
   left: number;
@@ -60,6 +55,8 @@ export interface StudioHallwayHandle {
   focusById: (id: string) => void;
   stepBack: () => void;
   getCurrentAngle: () => number;
+  toggleLookBack: () => void;
+  isLookingBack: () => boolean;
 }
 
 interface StudioHallway3DProps {
@@ -68,11 +65,13 @@ interface StudioHallway3DProps {
   reducedMotion: boolean;
   isOverlayOpen: boolean;
   matrixActive: boolean;
-  onFocusChange: (anchor: HallwayAnchor | null, pillPos: { x: number; y: number } | null) => void;
-  onActivateAnchor: (anchor: HallwayAnchor, rect: ScreenRect) => void;
+  onFocusChange: (anchor: SceneAnchor | null, pillPos: { x: number; y: number } | null) => void;
+  onActivateAnchor: (anchor: SceneAnchor, rect: ScreenRect) => void;
   onAngleChange: (th: number) => void;
-  onHoverChange?: (anchor: HallwayAnchor | null) => void;
+  onHoverChange?: (anchor: SceneAnchor | null) => void;
   onMatrixScreenPos?: (pos: MatrixScreenAnchor | null) => void;
+  onLookBackChange?: (lookingBack: boolean) => void;
+  onTimeOfDay?: (tod: TimeOfDay) => void;
   onReady: () => void;
 }
 
@@ -92,11 +91,11 @@ function detectSoftwareWebGL(): boolean {
   }
 }
 
-const _projVec = new THREE.Vector3();
+const _v = new THREE.Vector3();
 
 export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DProps>(
-  function StudioHallway3D(
-    {
+  function StudioHallway3D(props, ref) {
+    const {
       theme,
       initialAngle,
       reducedMotion,
@@ -107,59 +106,72 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
       onAngleChange,
       onHoverChange,
       onMatrixScreenPos,
+      onLookBackChange,
+      onTimeOfDay,
       onReady,
-    },
-    ref,
-  ) {
+    } = props;
+
     const mountRef = useRef<HTMLDivElement>(null);
 
-    const callbacksRef = useRef({
+    const cbRef = useRef({
       onFocusChange,
       onActivateAnchor,
       onAngleChange,
       onHoverChange,
       onMatrixScreenPos,
+      onLookBackChange,
+      onTimeOfDay,
       onReady,
     });
-    callbacksRef.current = {
+    cbRef.current = {
       onFocusChange,
       onActivateAnchor,
       onAngleChange,
       onHoverChange,
       onMatrixScreenPos,
+      onLookBackChange,
+      onTimeOfDay,
       onReady,
     };
 
     const flagsRef = useRef({ reducedMotion, isOverlayOpen, matrixActive });
     flagsRef.current = { reducedMotion, isOverlayOpen, matrixActive };
 
-    const themeApplyRef = useRef<((nextTheme: Theme) => void) | null>(null);
-    const wakeRenderRef = useRef<(() => void) | null>(null);
+    const themeRef = useRef<((t: Theme) => void) | null>(null);
+    const wakeRef = useRef<(() => void) | null>(null);
     const apiRef = useRef<StudioHallwayHandle>({
       stepSlot: () => {},
       focusById: () => {},
       stepBack: () => {},
       getCurrentAngle: () => 0,
+      toggleLookBack: () => {},
+      isLookingBack: () => false,
     });
 
     useImperativeHandle(ref, () => ({
-      stepSlot: (dir) => apiRef.current.stepSlot(dir),
+      stepSlot: (d) => apiRef.current.stepSlot(d),
       focusById: (id) => apiRef.current.focusById(id),
       stepBack: () => apiRef.current.stepBack(),
       getCurrentAngle: () => apiRef.current.getCurrentAngle(),
+      toggleLookBack: () => apiRef.current.toggleLookBack(),
+      isLookingBack: () => apiRef.current.isLookingBack(),
     }));
 
     useEffect(() => {
-      themeApplyRef.current?.(theme);
+      themeRef.current?.(theme);
     }, [theme]);
 
     useEffect(() => {
-      wakeRenderRef.current?.();
+      wakeRef.current?.();
     }, [matrixActive]);
 
     useEffect(() => {
       const container = mountRef.current;
       if (!container) return;
+
+      const scene3d: HallwayScene = buildHallwayScene();
+      const anchors = sceneAnchors(scene3d);
+      const anchorAngles = anchors.map((a) => a.angle);
 
       const isSoftwareGl = detectSoftwareWebGL();
       const disposables: Array<{ dispose: () => void }> = [];
@@ -168,25 +180,36 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
         return item;
       };
 
+      /* ------------------------------------------------------------ */
+      /* Renderer                                                      */
+      /* ------------------------------------------------------------ */
+
       const renderer = new THREE.WebGLRenderer({
         antialias: !isSoftwareGl,
         powerPreference: "high-performance",
+        alpha: false,
+        stencil: false,
       });
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.12;
-      renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
-      renderer.setSize(
-        container.clientWidth || window.innerWidth,
-        container.clientHeight || window.innerHeight,
-      );
+      renderer.toneMappingExposure = 1.05;
+      renderer.shadowMap.enabled = false;
+
+      const initialW = container.clientWidth || window.innerWidth;
+      const initialH = container.clientHeight || window.innerHeight;
+      let dprCap = isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2);
+      renderer.setPixelRatio(dprCap);
+      renderer.setSize(initialW, initialH);
       container.innerHTML = "";
       container.appendChild(renderer.domElement);
 
       const scene = new THREE.Scene();
-      const palette = getStudioPalette(theme);
-      scene.background = new THREE.Color(palette.bgHex);
-      scene.fog = new THREE.Fog(palette.fogHex, 14, 52);
+      const camera = new THREE.PerspectiveCamera(
+        fovForViewport(initialW, initialH),
+        initialW / initialH,
+        0.05,
+        140,
+      );
 
       const pmrem = new THREE.PMREMGenerator(renderer);
       const roomEnv = new RoomEnvironment();
@@ -196,1075 +219,688 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
       pmrem.dispose();
       track(envTarget);
 
-      const width = container.clientWidth || window.innerWidth;
-      const height = container.clientHeight || window.innerHeight;
-      let isPortraitSmall = isSmallScreenViewport(width, height) && height > width;
-      const camera = new THREE.PerspectiveCamera(
-        width >= height ? 56 : 70,
-        width / height,
-        0.05,
-        100,
-      );
-
       const maxAniso = renderer.capabilities.getMaxAnisotropy();
 
-      // Cinematic Pixar-style 3-point & studio cove lighting rig
-      const hemiLight = new THREE.HemisphereLight(
-        palette.hemiSky,
-        palette.hemiGround,
-        palette.hemiIntensity,
-      );
-      scene.add(hemiLight);
+      /* ------------------------------------------------------------ */
+      /* Time of day                                                   */
+      /* ------------------------------------------------------------ */
 
-      const sunLight = new THREE.DirectionalLight(palette.sunColor, palette.sunIntensity);
-      sunLight.position.set(18, 10, 9);
-      scene.add(sunLight);
+      let tod = computeTimeOfDay();
+      cbRef.current.onTimeOfDay?.(tod);
 
-      const rimFillLight = new THREE.DirectionalLight(0x9bc4ff, 0.42);
-      rimFillLight.position.set(-14, 7, -12);
-      scene.add(rimFillLight);
+      /* ------------------------------------------------------------ */
+      /* Materials                                                     */
+      /* ------------------------------------------------------------ */
 
-      const sconceLights: THREE.PointLight[] = [];
-      for (let i = 0; i < 6; i++) {
-        const ang = (i * Math.PI) / 3 + 0.25;
-        const pl = new THREE.PointLight(palette.sconceColor, palette.sconceIntensity, 24, 1.35);
-        pl.position.set(15.1 * Math.cos(ang), 4.65, 15.1 * Math.sin(ang));
-        scene.add(pl);
-        sconceLights.push(pl);
-      }
+      const isDark = () => theme === "dark";
 
-      // Satin Clearcoat Hardwood Studio Floor (Pixar PBR surface)
-      const floorTextures = createFloorTextures(maxAniso);
-      track(floorTextures.map);
-      track(floorTextures.roughnessMap);
       const floorMat = track(
         new THREE.MeshPhysicalMaterial({
-          color: palette.floorTint,
-          map: floorTextures.map,
-          roughnessMap: floorTextures.roughnessMap,
-          roughness: 0.36,
-          metalness: 0.05,
-          clearcoat: 0.46,
-          clearcoatRoughness: 0.24,
+          color: isDark() ? 0x2a2119 : 0xd8c6ae,
+          roughness: 0.34,
+          metalness: 0.06,
+          clearcoat: 0.5,
+          clearcoatRoughness: 0.22,
         }),
       );
 
-      const wallTextures = createAcousticWallTextures(maxAniso);
-      track(wallTextures.map);
-      track(wallTextures.bumpMap);
-
-      const outerWallMat = track(
+      const wallMat = track(
         new THREE.MeshStandardMaterial({
-          color: palette.wallTint,
-          map: wallTextures.map,
-          bumpMap: wallTextures.bumpMap,
-          bumpScale: 0.04,
-          roughness: 0.74,
-          metalness: 0.04,
-          side: THREE.BackSide,
+          color: isDark() ? 0x3a3740 : 0xf2f0ec,
+          roughness: 0.86,
+          metalness: 0.02,
         }),
       );
 
-      const innerWallMat = track(
+      const galleryMat = track(
         new THREE.MeshStandardMaterial({
-          color: palette.pillarTint,
-          map: wallTextures.map,
-          bumpMap: wallTextures.bumpMap,
-          bumpScale: 0.036,
-          roughness: 0.7,
-          metalness: 0.04,
-          side: THREE.FrontSide,
-        }),
-      );
-
-      const ceilingMat = track(
-        new THREE.MeshStandardMaterial({
-          color: palette.ceilingHex,
-          roughness: 0.85,
-          metalness: 0.03,
-          side: THREE.BackSide,
-        }),
-      );
-
-      const trimMat = track(
-        new THREE.MeshPhysicalMaterial({
-          color: palette.trimHex,
-          roughness: 0.24,
-          metalness: 0.78,
-          clearcoat: 0.4,
-          clearcoatRoughness: 0.2,
+          color: isDark() ? 0x2f2c34 : 0xe8e4dc,
+          roughness: 0.9,
+          metalness: 0.02,
         }),
       );
 
       const walnutMat = track(
         new THREE.MeshPhysicalMaterial({
-          color: 0x31251d,
-          roughness: 0.44,
+          color: 0x2e231b,
+          roughness: 0.42,
           metalness: 0.08,
-          clearcoat: 0.3,
-          clearcoatRoughness: 0.35,
+          clearcoat: 0.32,
+          clearcoatRoughness: 0.34,
         }),
       );
 
-      const coveEmissiveMat = track(
+      const brassMat = track(
+        new THREE.MeshPhysicalMaterial({
+          color: 0xb08d4e,
+          roughness: 0.28,
+          metalness: 0.92,
+          clearcoat: 0.4,
+        }),
+      );
+
+      const trimMat = track(
         new THREE.MeshStandardMaterial({
-          color: palette.coveEmissive,
-          emissive: palette.coveEmissive,
-          emissiveIntensity: palette.coveIntensity,
-          roughness: 0.3,
-          metalness: 0.1,
+          color: isDark() ? 0xe8e6e2 : 0xffffff,
+          roughness: 0.4,
+          metalness: 0.3,
         }),
       );
 
-      // Floor & Ceiling
-      const floorGeo = track(new THREE.CircleGeometry(HALLWAY_R_OUTER + 0.1, 128));
-      const floorMesh = new THREE.Mesh(floorGeo, floorMat);
-      floorMesh.rotation.x = -Math.PI / 2;
-      scene.add(floorMesh);
-
-      const ceilingGeo = track(new THREE.CircleGeometry(HALLWAY_R_OUTER + 0.1, 128));
-      const ceilingMesh = new THREE.Mesh(ceilingGeo, ceilingMat);
-      ceilingMesh.rotation.x = -Math.PI / 2;
-      ceilingMesh.position.y = HALLWAY_WALL_HEIGHT;
-      scene.add(ceilingMesh);
-
-      // Inner studio cylinder wall
-      const innerGeo = track(
-        new THREE.CylinderGeometry(
-          HALLWAY_R_INNER,
-          HALLWAY_R_INNER,
-          HALLWAY_WALL_HEIGHT,
-          96,
-          1,
-          true,
-        ),
-      );
-      const innerWallMesh = new THREE.Mesh(innerGeo, innerWallMat);
-      innerWallMesh.position.y = HALLWAY_WALL_HEIGHT / 2;
-      scene.add(innerWallMesh);
-
-      // Architectural Baseboards & Glowing Ceiling Coves along curved corridor
-      const innerBaseGeo = track(
-        new THREE.CylinderGeometry(
-          HALLWAY_R_INNER + 0.04,
-          HALLWAY_R_INNER + 0.04,
-          0.22,
-          96,
-          1,
-          true,
-        ),
-      );
-      const innerBase = new THREE.Mesh(innerBaseGeo, walnutMat);
-      innerBase.position.y = 0.11;
-      scene.add(innerBase);
-
-      const outerBaseGeo = track(
-        new THREE.CylinderGeometry(
-          HALLWAY_R_OUTER - 0.04,
-          HALLWAY_R_OUTER - 0.04,
-          0.22,
-          96,
-          1,
-          true,
-        ),
-      );
-      const outerBaseMat = track(
-        new THREE.MeshPhysicalMaterial({
-          color: 0x31251d,
-          roughness: 0.44,
-          metalness: 0.08,
-          side: THREE.BackSide,
-        }),
-      );
-      const outerBase = new THREE.Mesh(outerBaseGeo, outerBaseMat);
-      outerBase.position.y = 0.11;
-      scene.add(outerBase);
-
-      const innerCoveGeo = track(new THREE.TorusGeometry(HALLWAY_R_INNER + 0.14, 0.035, 8, 96));
-      const innerCove = new THREE.Mesh(innerCoveGeo, coveEmissiveMat);
-      innerCove.rotation.x = Math.PI / 2;
-      innerCove.position.y = HALLWAY_WALL_HEIGHT - 0.14;
-      scene.add(innerCove);
-
-      const outerCoveGeo = track(new THREE.TorusGeometry(HALLWAY_R_OUTER - 0.14, 0.035, 8, 96));
-      const outerCove = new THREE.Mesh(outerCoveGeo, coveEmissiveMat);
-      outerCove.rotation.x = Math.PI / 2;
-      outerCove.position.y = HALLWAY_WALL_HEIGHT - 0.14;
-      scene.add(outerCove);
-
-      // Curved overhead acoustic timber ceiling ribs + studio downlights (Pixar architectural cadence)
-      const ribLen = HALLWAY_R_OUTER - HALLWAY_R_INNER + 0.08;
-      const ribMidR = (HALLWAY_R_INNER + HALLWAY_R_OUTER) * 0.5;
-      const ribGeo = track(new THREE.BoxGeometry(ribLen, 0.22, 0.18));
-      const ribCapGeo = track(new THREE.BoxGeometry(1.1, 0.05, 0.09));
-      for (let i = 0; i < 24; i++) {
-        const ang = (i * Math.PI * 2) / 24;
-        const ribGroup = new THREE.Group();
-        ribGroup.position.set(
-          ribMidR * Math.cos(ang),
-          HALLWAY_WALL_HEIGHT - 0.12,
-          ribMidR * Math.sin(ang),
-        );
-        ribGroup.rotation.y = -ang;
-        const rib = new THREE.Mesh(ribGeo, walnutMat);
-        ribGroup.add(rib);
-        const lamp = new THREE.Mesh(ribCapGeo, coveEmissiveMat);
-        lamp.position.y = -0.12;
-        ribGroup.add(lamp);
-        scene.add(ribGroup);
-      }
-
-      // Outer studio cylinder wall segmented around the 6 REAL open window bays
-      const sortedWindows = [...STUDIO_WINDOWS].sort((a, b) => a.angle - b.angle);
-      const halfWinAngularWidth = Math.atan2(sortedWindows[0].width / 2, HALLWAY_R_OUTER);
-
-      const addWallArc = (thStart: number, thEnd: number, yBottom: number, yTop: number) => {
-        const span = thEnd - thStart;
-        if (span <= 0.002) return;
-        const heightSeg = yTop - yBottom;
-        const radialSegs = Math.max(4, Math.ceil((span / (Math.PI * 2)) * 144));
-        const thetaStart = Math.PI / 2 - thEnd;
-        const geo = track(
-          new THREE.CylinderGeometry(
-            HALLWAY_R_OUTER,
-            HALLWAY_R_OUTER,
-            heightSeg,
-            radialSegs,
-            1,
-            true,
-            thetaStart,
-            span,
-          ),
-        );
-        const mesh = new THREE.Mesh(geo, outerWallMat);
-        mesh.position.y = yBottom + heightSeg / 2;
-        scene.add(mesh);
-      };
-
-      for (let i = 0; i < sortedWindows.length; i++) {
-        const win = sortedWindows[i];
-        const nextWin = sortedWindows[(i + 1) % sortedWindows.length];
-        const nextAngle =
-          i === sortedWindows.length - 1 ? nextWin.angle + Math.PI * 2 : nextWin.angle;
-
-        addWallArc(
-          win.angle + halfWinAngularWidth,
-          nextAngle - halfWinAngularWidth,
-          0,
-          HALLWAY_WALL_HEIGHT,
-        );
-        addWallArc(win.angle - halfWinAngularWidth, win.angle + halfWinAngularWidth, 0, win.sillY);
-        addWallArc(
-          win.angle - halfWinAngularWidth,
-          win.angle + halfWinAngularWidth,
-          win.sillY + win.height,
-          HALLWAY_WALL_HEIGHT,
-        );
-      }
-
-      // Exterior Sky & Horizon Panorama outside the open studio windows
-      let skyTexDay: THREE.CanvasTexture | null = null;
-      let skyTexNight: THREE.CanvasTexture | null = null;
-      const getSkyTex = (t: Theme) => {
-        if (t === "light") {
-          if (!skyTexDay) skyTexDay = track(createSkyBackdropTexture("light", maxAniso));
-          return skyTexDay;
-        }
-        if (!skyTexNight) skyTexNight = track(createSkyBackdropTexture("dark", maxAniso));
-        return skyTexNight;
-      };
-
-      const exteriorMat = track(
-        new THREE.MeshBasicMaterial({
-          map: getSkyTex(theme),
-          side: THREE.BackSide,
-          fog: false,
-        }),
-      );
-      const exteriorGeo = track(new THREE.CylinderGeometry(24, 24, 15, 72, 1, true));
-      const exteriorSkyMesh = new THREE.Mesh(exteriorGeo, exteriorMat);
-      exteriorSkyMesh.position.y = 3.2;
-      scene.add(exteriorSkyMesh);
-
-      // Shared textures for drapes (MeshPhysicalMaterial sheen!), sheer veil, shafts, floor glows
-      const drapeTex = track(createDrapeTexture(maxAniso));
-      const drapeMat = track(
-        new THREE.MeshPhysicalMaterial({
-          color: palette.drapeTint,
-          map: drapeTex,
-          emissive: palette.drapeEmissive,
-          emissiveIntensity: palette.drapeEmissiveIntensity,
-          roughness: 0.82,
-          metalness: 0.0,
-          sheen: 0.85,
-          sheenRoughness: 0.55,
-          sheenColor: new THREE.Color(palette.drapeSheenColor),
-          side: THREE.DoubleSide,
-        }),
-      );
-
-      const sheerMat = track(
-        new THREE.MeshPhysicalMaterial({
+      const coveMat = track(
+        new THREE.MeshStandardMaterial({
           color: 0xffffff,
-          transparent: true,
-          opacity: 0.16,
-          roughness: 0.72,
-          sheen: 0.6,
-          depthWrite: false,
-          side: THREE.DoubleSide,
+          emissive: 0xfff4e0,
+          emissiveIntensity: isDark() ? 1.1 : 0.5,
+          roughness: 0.3,
         }),
       );
 
       const glassMat = track(
         new THREE.MeshPhysicalMaterial({
-          color: 0xffffff,
-          roughness: 0.05,
-          metalness: 0.04,
+          color: 0xdfeaf5,
+          roughness: 0.06,
+          metalness: 0.0,
           transparent: true,
-          opacity: 0.13,
+          opacity: 0.1,
+          side: THREE.DoubleSide,
           depthWrite: false,
         }),
       );
 
-      const shaftTex = track(createLightShaftTexture());
-      const shaftMat = track(
+      /* ------------------------------------------------------------ */
+      /* Shell: floor, ceiling, walls                                  */
+      /* ------------------------------------------------------------ */
+
+      const floorGeo = track(new THREE.CircleGeometry(HALLWAY_R_OUTER + 0.2, 128));
+      const floor = new THREE.Mesh(floorGeo, floorMat);
+      floor.rotation.x = -Math.PI / 2;
+      scene.add(floor);
+
+      const ceilingMat = track(
+        new THREE.MeshStandardMaterial({
+          color: isDark() ? 0x14151b : 0xf6f5f2,
+          roughness: 0.95,
+        }),
+      );
+      const ceilingGeo = track(new THREE.CircleGeometry(HALLWAY_R_OUTER + 0.2, 128));
+      const ceiling = new THREE.Mesh(ceilingGeo, ceilingMat);
+      ceiling.rotation.x = -Math.PI / 2;
+      ceiling.position.y = HALLWAY_WALL_HEIGHT;
+      scene.add(ceiling);
+
+      const addArc = (
+        thStart: number,
+        thEnd: number,
+        yBottom: number,
+        yTop: number,
+        radius: number,
+        material: THREE.Material,
+        inward: boolean,
+      ) => {
+        const span = thEnd - thStart;
+        if (span <= 0.0015) return;
+        const height = yTop - yBottom;
+        if (height <= 0.001) return;
+        const segs = Math.max(3, Math.ceil((span / (Math.PI * 2)) * 160));
+        const geo = track(
+          new THREE.CylinderGeometry(radius, radius, height, segs, 1, true, Math.PI / 2 - thEnd, span),
+        );
+        const mesh = new THREE.Mesh(geo, material);
+        mesh.position.y = yBottom + height / 2;
+        if (inward) mesh.scale.x = -1;
+        scene.add(mesh);
+      };
+
+      const DOOR_HEIGHT = 2.95;
+
+      const doorOpenings = scene3d.doors
+        .map((d) => ({ start: d.angle - d.halfWidth, end: d.angle + d.halfWidth }))
+        .sort((a, b) => a.start - b.start);
+
+      let cursor = 0;
+      for (const opening of doorOpenings) {
+        addArc(cursor, opening.start, 0, HALLWAY_WALL_HEIGHT, HALLWAY_R_OUTER, wallMat, false);
+        addArc(opening.start, opening.end, DOOR_HEIGHT, HALLWAY_WALL_HEIGHT, HALLWAY_R_OUTER, wallMat, false);
+        cursor = opening.end;
+      }
+      addArc(cursor, Math.PI * 2, 0, HALLWAY_WALL_HEIGHT, HALLWAY_R_OUTER, wallMat, false);
+
+      const winOpenings = scene3d.windows
+        .map((w) => {
+          const half = Math.atan2(w.width / 2, HALLWAY_R_INNER);
+          return { start: w.angle - half, end: w.angle + half, sill: w.sillY, top: w.sillY + w.height };
+        })
+        .sort((a, b) => a.start - b.start);
+
+      let icursor = 0;
+      for (const o of winOpenings) {
+        addArc(icursor, o.start, 0, HALLWAY_WALL_HEIGHT, HALLWAY_R_INNER, galleryMat, true);
+        addArc(o.start, o.end, 0, o.sill, HALLWAY_R_INNER, galleryMat, true);
+        addArc(o.start, o.end, o.top, HALLWAY_WALL_HEIGHT, HALLWAY_R_INNER, galleryMat, true);
+        icursor = o.end;
+      }
+      addArc(icursor, Math.PI * 2, 0, HALLWAY_WALL_HEIGHT, HALLWAY_R_INNER, galleryMat, true);
+
+      const baseGeo = track(
+        new THREE.CylinderGeometry(HALLWAY_R_OUTER - 0.05, HALLWAY_R_OUTER - 0.05, 0.2, 128, 1, true),
+      );
+      const base = new THREE.Mesh(baseGeo, walnutMat);
+      base.position.y = 0.1;
+      scene.add(base);
+
+      const innerBaseGeo = track(
+        new THREE.CylinderGeometry(HALLWAY_R_INNER + 0.05, HALLWAY_R_INNER + 0.05, 0.2, 128, 1, true),
+      );
+      const innerBase = new THREE.Mesh(innerBaseGeo, walnutMat);
+      innerBase.position.y = 0.1;
+      innerBase.scale.x = -1;
+      scene.add(innerBase);
+
+      const coveOuter = new THREE.Mesh(
+        track(new THREE.TorusGeometry(HALLWAY_R_OUTER - 0.16, 0.04, 8, 128)),
+        coveMat,
+      );
+      coveOuter.rotation.x = Math.PI / 2;
+      coveOuter.position.y = HALLWAY_WALL_HEIGHT - 0.16;
+      scene.add(coveOuter);
+
+      const coveInner = new THREE.Mesh(
+        track(new THREE.TorusGeometry(HALLWAY_R_INNER + 0.16, 0.04, 8, 128)),
+        coveMat,
+      );
+      coveInner.rotation.x = Math.PI / 2;
+      coveInner.position.y = HALLWAY_WALL_HEIGHT - 0.16;
+      scene.add(coveInner);
+
+      const ribLen = HALLWAY_R_OUTER - HALLWAY_R_INNER + 0.1;
+      const ribMid = (HALLWAY_R_INNER + HALLWAY_R_OUTER) / 2;
+      const ribGeo = track(new THREE.BoxGeometry(ribLen, 0.2, 0.16));
+      for (let i = 0; i < 28; i++) {
+        const ang = (i * Math.PI * 2) / 28;
+        const g = new THREE.Group();
+        g.position.set(ribMid * Math.cos(ang), HALLWAY_WALL_HEIGHT - 0.11, ribMid * Math.sin(ang));
+        g.rotation.y = -ang;
+        g.add(new THREE.Mesh(ribGeo, walnutMat));
+        scene.add(g);
+      }
+
+      /* ------------------------------------------------------------ */
+      /* Exterior: sky dome + birds                                    */
+      /* ------------------------------------------------------------ */
+
+      const skyMat = track(
         new THREE.MeshBasicMaterial({
-          color: palette.shaftColor,
-          map: shaftTex,
+          map: track(createSkyTexture(tod, maxAniso)),
+          side: THREE.BackSide,
+          fog: false,
+        }),
+      );
+      const skyGeo = track(new THREE.CylinderGeometry(46, 46, 34, 96, 1, true));
+      const skyMesh = new THREE.Mesh(skyGeo, skyMat);
+      skyMesh.position.y = 6;
+      scene.add(skyMesh);
+
+      const birdMat = track(
+        new THREE.MeshBasicMaterial({
+          map: track(createBirdTexture()),
           transparent: true,
-          opacity: palette.shaftOpacity,
           depthWrite: false,
           side: THREE.DoubleSide,
-          blending: THREE.AdditiveBlending,
+          fog: false,
         }),
       );
-
-      const poolMat = track(
-        new THREE.MeshBasicMaterial({
-          color: palette.shaftColor,
-          map: shaftTex,
-          transparent: true,
-          opacity: palette.poolOpacity,
-          depthWrite: false,
-          polygonOffset: true,
-          polygonOffsetFactor: -1,
-          polygonOffsetUnits: -1,
-          blending: THREE.AdditiveBlending,
-        }),
-      );
-
-      const contactShadowTex = track(createContactShadowTexture());
-      const contactShadowMat = track(
-        new THREE.MeshBasicMaterial({
-          map: contactShadowTex,
-          transparent: true,
-          opacity: 0.44,
-          depthWrite: false,
-        }),
-      );
-
-      const doorGlowTex = track(createDoorFloorGlowTexture());
-
-      // Build 6 Open Architectural Window Bays with White Drapes + Frame View Ambience
-      interface DrapeRig {
+      const birdGeo = track(new THREE.PlaneGeometry(1.5, 1.5));
+      const BIRD_COUNT = 18;
+      const birds: Array<{
         mesh: THREE.Mesh;
-        baseZ: Float32Array;
+        radius: number;
+        speed: number;
         phase: number;
-      }
-      const drapeRigs: DrapeRig[] = [];
-
-      const sillGeo = track(new THREE.BoxGeometry(2.86, 0.11, 0.48));
-      const jambGeo = track(new THREE.BoxGeometry(0.12, 3.18, 0.36));
-      const lintelGeo = track(new THREE.BoxGeometry(2.86, 0.13, 0.38));
-      const mullionVGeo = track(new THREE.BoxGeometry(0.035, 3.06, 0.05));
-      const mullionHGeo = track(new THREE.BoxGeometry(2.55, 0.035, 0.05));
-      const rodGeo = track(new THREE.CylinderGeometry(0.024, 0.024, 3.22, 12));
-      const finialGeo = track(new THREE.SphereGeometry(0.046, 10, 10));
-      const ringGeo = track(new THREE.TorusGeometry(0.035, 0.008, 6, 12));
-      const glassGeo = track(new THREE.PlaneGeometry(2.55, 3.1));
-      const sheerGeo = track(new THREE.PlaneGeometry(2.45, 3.24));
-      const shaftGeo = track(new THREE.PlaneGeometry(2.55, 4.6));
-      const poolGeo = track(new THREE.PlaneGeometry(2.85, 4.2));
-
-      for (let wIdx = 0; wIdx < STUDIO_WINDOWS.length; wIdx++) {
-        const win = STUDIO_WINDOWS[wIdx];
-        const group = new THREE.Group();
-        const wx = HALLWAY_R_OUTER * Math.cos(win.angle);
-        const wz = HALLWAY_R_OUTER * Math.sin(win.angle);
-        group.position.set(wx, 0, wz);
-        group.lookAt(0, 0, 0);
-
-        const midY = win.sillY + win.height / 2;
-
-        const sill = new THREE.Mesh(sillGeo, trimMat);
-        sill.position.set(0, win.sillY - 0.02, 0.1);
-        group.add(sill);
-
-        const leftJamb = new THREE.Mesh(jambGeo, walnutMat);
-        leftJamb.position.set(-win.width / 2 - 0.04, midY, 0.04);
-        group.add(leftJamb);
-
-        const rightJamb = new THREE.Mesh(jambGeo, walnutMat);
-        rightJamb.position.set(win.width / 2 + 0.04, midY, 0.04);
-        group.add(rightJamb);
-
-        const lintel = new THREE.Mesh(lintelGeo, walnutMat);
-        lintel.position.set(0, win.sillY + win.height + 0.04, 0.04);
-        group.add(lintel);
-
-        const mV = new THREE.Mesh(mullionVGeo, trimMat);
-        mV.position.set(0, midY, -0.02);
-        group.add(mV);
-
-        const mH = new THREE.Mesh(mullionHGeo, trimMat);
-        mH.position.set(0, win.sillY + win.height * 0.68, -0.02);
-        group.add(mH);
-
-        const glass = new THREE.Mesh(glassGeo, glassMat);
-        glass.position.set(0, midY, -0.04);
-        glass.renderOrder = 2;
-        group.add(glass);
-
-        // Translucent sheer inner veil behind outer linen drapes
-        const sheer = new THREE.Mesh(sheerGeo, sheerMat);
-        sheer.position.set(0, midY - 0.02, 0.12);
-        sheer.renderOrder = 2;
-        group.add(sheer);
-
-        const rodY = win.sillY + win.height + 0.17;
-        const rod = new THREE.Mesh(rodGeo, trimMat);
-        rod.rotation.z = Math.PI / 2;
-        rod.position.set(0, rodY, 0.25);
-        group.add(rod);
-
-        for (const sideSign of [-1, 1]) {
-          const finial = new THREE.Mesh(finialGeo, trimMat);
-          finial.position.set(sideSign * 1.64, rodY, 0.25);
-          group.add(finial);
-        }
-
-        // White Pleated Linen Drapes
-        for (const sideSign of [-1, 1]) {
-          const drapeW = 0.76;
-          const drapeH = win.height + 0.28;
-          const drapeGeo = track(new THREE.PlaneGeometry(drapeW, drapeH, 14, 6));
-          const posAttr = drapeGeo.attributes.position as THREE.BufferAttribute;
-          const baseZ = new Float32Array(posAttr.count);
-          for (let v = 0; v < posAttr.count; v++) {
-            const vx = posAttr.getX(v);
-            const u = (vx + drapeW / 2) / drapeW;
-            const pleatZ = Math.sin(u * Math.PI * 7) * 0.06;
-            posAttr.setZ(v, pleatZ);
-            baseZ[v] = pleatZ;
-          }
-          drapeGeo.computeVertexNormals();
-
-          const drape = new THREE.Mesh(drapeGeo, drapeMat);
-          drape.position.set(sideSign * (win.width / 2 - 0.11), midY - 0.02, 0.25);
-          group.add(drape);
-          drapeRigs.push({ mesh: drape, baseZ, phase: wIdx * 1.1 + sideSign * 0.5 });
-
-          for (let r = 0; r < 4; r++) {
-            const ring = new THREE.Mesh(ringGeo, trimMat);
-            ring.position.set(
-              sideSign * (win.width / 2 - 0.36) + r * 0.16 * sideSign,
-              rodY - 0.01,
-              0.25,
-            );
-            ring.rotation.y = Math.PI / 2;
-            group.add(ring);
-          }
-        }
-
-        const shaft = new THREE.Mesh(shaftGeo, shaftMat);
-        shaft.position.set(0, 1.5, 1.58);
-        shaft.rotation.x = -Math.PI / 3.1;
-        shaft.renderOrder = 3;
-        group.add(shaft);
-
-        const pool = new THREE.Mesh(poolGeo, poolMat);
-        pool.position.set(0, 0.018, 2.08);
-        pool.rotation.x = -Math.PI / 2;
-        pool.renderOrder = 1;
-        group.add(pool);
-
-        scene.add(group);
+        y: number;
+        bob: number;
+      }> = [];
+      for (let i = 0; i < BIRD_COUNT; i++) {
+        const mesh = new THREE.Mesh(birdGeo, birdMat);
+        mesh.visible = false;
+        scene.add(mesh);
+        birds.push({
+          mesh,
+          radius: 26 + (i % 5) * 3.2,
+          speed: 0.055 + (i % 7) * 0.012,
+          phase: (i / BIRD_COUNT) * Math.PI * 2,
+          y: 7 + (i % 6) * 1.5,
+          bob: (i % 4) * 0.7,
+        });
       }
 
-      // Interactive Raycast Targets, Projected Anchors & Hover/Focus Animation Rigs
-      const interactables: THREE.Mesh[] = [];
-      const anchorMetaMap = new Map<string, { anchor: HallwayAnchor; planeMesh: THREE.Mesh }>();
-      const doorwaySignEntries: Array<{
-        doorway: StudioDoorway;
-        material: THREE.MeshBasicMaterial;
-      }> = [];
-      const wallLabelEntries: Array<{
-        frame: StudioWallFramePlaceholder;
-        material: THREE.MeshBasicMaterial;
-      }> = [];
+      /* ------------------------------------------------------------ */
+      /* Doors                                                         */
+      /* ------------------------------------------------------------ */
 
-      interface DoorAnimRig {
-        id: string;
-        interactiveGroup: THREE.Group;
+      interface DoorRig {
+        door: SceneDoor;
+        group: THREE.Group;
         leafPivot: THREE.Group;
         portalMat: THREE.MeshBasicMaterial;
         sconceMat: THREE.MeshStandardMaterial;
-        floorGlowMat: THREE.MeshBasicMaterial;
-        hoverAmt: number;
-        focusAmt: number;
+        glowMat: THREE.MeshBasicMaterial;
+        signMat: THREE.MeshBasicMaterial;
+        hover: number;
+        focus: number;
+        closeAmt: number;
+        closing: boolean;
       }
-      const doorAnimRigs: DoorAnimRig[] = [];
+      const doorRigs: DoorRig[] = [];
+      const interactables: THREE.Mesh[] = [];
+      const anchorById = new Map<string, SceneAnchor>();
+      const planeById = new Map<string, THREE.Mesh>();
 
-      interface FrameAnimRig {
-        id: string;
-        interactiveGroup: THREE.Group;
-        bezelMat: THREE.MeshPhysicalMaterial;
-        hoverAmt: number;
-        focusAmt: number;
-      }
-      const frameAnimRigs: FrameAnimRig[] = [];
+      const jambGeo = track(new THREE.BoxGeometry(0.16, DOOR_HEIGHT, 0.3));
+      const headerGeo = track(new THREE.BoxGeometry(2.1, 0.2, 0.32));
+      const leafGeo = track(new THREE.BoxGeometry(1.5, 2.72, 0.08));
+      const kickGeo = track(new THREE.BoxGeometry(1.46, 0.22, 0.09));
+      const handleGeo = track(new THREE.BoxGeometry(0.2, 0.04, 0.08));
+      const portalGeo = track(new THREE.PlaneGeometry(1.62, 2.8));
+      const signGeo = track(new THREE.PlaneGeometry(1.7, 0.58));
+      const glowGeo = track(new THREE.PlaneGeometry(2.6, 2.6));
+      const hitGeo = track(new THREE.BoxGeometry(2.1, 3.2, 0.5));
+      const thresholdGeo = track(new THREE.BoxGeometry(1.9, 0.03, 0.4));
+      const sconceGeo = track(new THREE.BoxGeometry(1.1, 0.05, 0.16));
 
-      // Doorways to Rooms (Multi-part sculpted architectural studio doorways with hover depth & glow)
-      const doorJambGeo = track(new THREE.BoxGeometry(0.15, 2.68, 0.28));
-      const doorHeaderGeo = track(new THREE.BoxGeometry(1.82, 0.18, 0.3));
-      const doorPanelGeo = track(new THREE.BoxGeometry(1.26, 2.48, 0.07));
-      const doorKickGeo = track(new THREE.BoxGeometry(1.24, 0.2, 0.08));
-      const doorGlassGeo = track(new THREE.PlaneGeometry(0.28, 1.42));
-      const doorHandleGeo = track(new THREE.BoxGeometry(0.16, 0.036, 0.07));
-      const doorSillStripGeo = track(new THREE.BoxGeometry(1.68, 0.026, 0.36));
-      const doorSconceGeo = track(new THREE.BoxGeometry(1.04, 0.055, 0.18));
-      const doorPortalGeo = track(new THREE.PlaneGeometry(1.44, 2.54));
-      const doorFloorGlowGeo = track(new THREE.PlaneGeometry(2.2, 2.2));
-      const doorSignGeo = track(new THREE.PlaneGeometry(1.52, 0.56));
-      const doorHitGeo = track(new THREE.BoxGeometry(1.82, 3.15, 0.45));
-
-      for (const doorway of STUDIO_DOORWAYS) {
+      for (const door of scene3d.doors) {
         const group = new THREE.Group();
-        const radius = doorway.side === "outer" ? HALLWAY_R_OUTER - 0.04 : HALLWAY_R_INNER + 0.04;
-        const dx = radius * Math.cos(doorway.angle);
-        const dz = radius * Math.sin(doorway.angle);
-        group.position.set(dx, 0, dz);
-        if (doorway.side === "outer") {
-          group.lookAt(0, 0, 0);
-        } else {
-          group.lookAt(2 * dx, 0, 2 * dz);
-        }
+        const r = HALLWAY_R_OUTER - 0.05;
+        group.position.set(r * Math.cos(door.angle), 0, r * Math.sin(door.angle));
+        group.lookAt(0, 0, 0);
 
-        // Fixed outer door jambs & threshold
-        const jambL = new THREE.Mesh(doorJambGeo, walnutMat);
-        jambL.position.set(-0.78, 1.34, 0.08);
-        group.add(jambL);
+        const jl = new THREE.Mesh(jambGeo, walnutMat);
+        jl.position.set(-0.98, DOOR_HEIGHT / 2, 0.1);
+        group.add(jl);
+        const jr = new THREE.Mesh(jambGeo, walnutMat);
+        jr.position.set(0.98, DOOR_HEIGHT / 2, 0.1);
+        group.add(jr);
+        const hd = new THREE.Mesh(headerGeo, trimMat);
+        hd.position.set(0, DOOR_HEIGHT + 0.02, 0.1);
+        group.add(hd);
+        const th = new THREE.Mesh(thresholdGeo, brassMat);
+        th.position.set(0, 0.02, 0.12);
+        group.add(th);
 
-        const jambR = new THREE.Mesh(doorJambGeo, walnutMat);
-        jambR.position.set(0.78, 1.34, 0.08);
-        group.add(jambR);
-
-        const header = new THREE.Mesh(doorHeaderGeo, trimMat);
-        header.position.set(0, 2.72, 0.09);
-        group.add(header);
-
-        const threshold = new THREE.Mesh(doorSillStripGeo, trimMat);
-        threshold.position.set(0, 0.016, 0.1);
-        group.add(threshold);
-
-        // Contact shadow & room-accent floor spill glow
-        const cShadow = new THREE.Mesh(track(new THREE.PlaneGeometry(2.2, 1.25)), contactShadowMat);
-        cShadow.rotation.x = -Math.PI / 2;
-        cShadow.position.set(0, 0.014, 0.36);
-        group.add(cShadow);
-
-        const floorGlowMat = track(
+        const portalMat = track(
           new THREE.MeshBasicMaterial({
-            color: doorway.accentHex,
-            map: doorGlowTex,
+            color: door.accentHex,
             transparent: true,
-            opacity: 0.16,
+            opacity: 0.2,
+            depthWrite: false,
+          }),
+        );
+        const portal = new THREE.Mesh(portalGeo, portalMat);
+        portal.position.set(0, 1.42, 0.02);
+        group.add(portal);
+
+        const glowMat = track(
+          new THREE.MeshBasicMaterial({
+            color: door.accentHex,
+            transparent: true,
+            opacity: 0.1,
             depthWrite: false,
             blending: THREE.AdditiveBlending,
           }),
         );
-        const floorGlow = new THREE.Mesh(doorFloorGlowGeo, floorGlowMat);
-        floorGlow.rotation.x = -Math.PI / 2;
-        floorGlow.position.set(0, 0.02, 0.95);
-        floorGlow.renderOrder = 1;
-        group.add(floorGlow);
-
-        // Interactive depth-shift group (shifts slightly toward visitor & boosts glow on hover/focus)
-        const interactiveGroup = new THREE.Group();
-        group.add(interactiveGroup);
-
-        const portalMat = track(
-          new THREE.MeshBasicMaterial({
-            color: doorway.accentHex,
-            transparent: true,
-            opacity: 0.25,
-          }),
-        );
-        const portalMesh = new THREE.Mesh(doorPortalGeo, portalMat);
-        portalMesh.position.set(0, 1.28, 0.02);
-        interactiveGroup.add(portalMesh);
+        const glow = new THREE.Mesh(glowGeo, glowMat);
+        glow.rotation.x = -Math.PI / 2;
+        glow.position.set(0, 0.025, 1.1);
+        group.add(glow);
 
         const leafPivot = new THREE.Group();
-        leafPivot.position.set(-0.64, 1.26, 0.06);
-        leafPivot.rotation.y = 0.22;
-
-        const doorLeaf = new THREE.Mesh(doorPanelGeo, walnutMat);
-        doorLeaf.position.set(0.63, 0, 0);
-        leafPivot.add(doorLeaf);
-
-        const kickplate = new THREE.Mesh(doorKickGeo, trimMat);
-        kickplate.position.set(0.63, -1.12, 0.01);
-        leafPivot.add(kickplate);
-
-        const visionSlit = new THREE.Mesh(doorGlassGeo, portalMat);
-        visionSlit.position.set(0.86, 0.14, 0.042);
-        leafPivot.add(visionSlit);
-
-        const handle = new THREE.Mesh(doorHandleGeo, trimMat);
-        handle.position.set(1.12, -0.04, 0.065);
+        leafPivot.position.set(-0.75, 1.4, 0.08);
+        leafPivot.rotation.y = door.isExit ? -1.15 : 0.16;
+        const leaf = new THREE.Mesh(leafGeo, walnutMat);
+        leaf.position.set(0.75, 0, 0);
+        leafPivot.add(leaf);
+        const kick = new THREE.Mesh(kickGeo, brassMat);
+        kick.position.set(0.75, -1.24, 0.01);
+        leafPivot.add(kick);
+        const handle = new THREE.Mesh(handleGeo, brassMat);
+        handle.position.set(1.34, -0.02, 0.07);
         leafPivot.add(handle);
-        interactiveGroup.add(leafPivot);
+        group.add(leafPivot);
 
         const sconceMat = track(
           new THREE.MeshStandardMaterial({
-            color: doorway.accentHex,
-            emissive: doorway.accentHex,
-            emissiveIntensity: 0.42,
-            roughness: 0.28,
-            metalness: 0.7,
+            color: door.accentHex,
+            emissive: door.accentHex,
+            emissiveIntensity: 0.5,
+            roughness: 0.3,
+            metalness: 0.6,
           }),
         );
-        const sconce = new THREE.Mesh(doorSconceGeo, sconceMat);
-        sconce.position.set(0, 2.88, 0.2);
-        interactiveGroup.add(sconce);
+        const sconce = new THREE.Mesh(sconceGeo, sconceMat);
+        sconce.position.set(0, DOOR_HEIGHT + 0.16, 0.2);
+        group.add(sconce);
 
-        const signTex = track(createDoorwaySignTexture(doorway, theme, maxAniso));
-        const signMat = track(new THREE.MeshBasicMaterial({ map: signTex }));
-        doorwaySignEntries.push({ doorway, material: signMat });
-        const signMesh = new THREE.Mesh(doorSignGeo, signMat);
-        signMesh.position.set(0, 3.3, 0.1);
-        interactiveGroup.add(signMesh);
-
-        // Raycast proxy
-        const hitMesh = new THREE.Mesh(
-          doorHitGeo,
-          track(new THREE.MeshBasicMaterial({ visible: false })),
+        const signMat = track(
+          new THREE.MeshBasicMaterial({ map: createDoorSignTexture(door, isDark(), maxAniso) }),
         );
-        hitMesh.position.set(0, 1.65, 0.16);
-        hitMesh.userData.anchorId = doorway.id;
-        group.add(hitMesh);
-        interactables.push(hitMesh);
+        const sign = new THREE.Mesh(signGeo, signMat);
+        sign.position.set(0, DOOR_HEIGHT + 0.62, 0.12);
+        group.add(sign);
 
-        doorAnimRigs.push({
-          id: doorway.id,
-          interactiveGroup,
+        const hit = new THREE.Mesh(hitGeo, track(new THREE.MeshBasicMaterial({ visible: false })));
+        hit.position.set(0, 1.6, 0.2);
+        hit.userData.anchorId = door.id;
+        group.add(hit);
+        interactables.push(hit);
+
+        scene.add(group);
+        anchorById.set(door.id, door);
+        planeById.set(door.id, portal);
+
+        doorRigs.push({
+          door,
+          group,
           leafPivot,
           portalMat,
           sconceMat,
-          floorGlowMat,
-          hoverAmt: 0,
-          focusAmt: 0,
+          glowMat,
+          signMat,
+          hover: 0,
+          focus: 0,
+          closeAmt: 0,
+          closing: false,
         });
-
-        anchorMetaMap.set(doorway.id, { anchor: doorway, planeMesh: portalMesh });
-        scene.add(group);
       }
 
-      // Reserved Wall Image Plaques (scheduled for Hall of Music Icons redesign)
+      /* ------------------------------------------------------------ */
+      /* Wall images                                                   */
+      /* ------------------------------------------------------------ */
+
+      interface FrameRig {
+        frame: SceneFrame;
+        group: THREE.Group;
+        bezelMat: THREE.MeshPhysicalMaterial;
+        hover: number;
+        focus: number;
+      }
+      const frameRigs: FrameRig[] = [];
       const texLoader = new THREE.TextureLoader();
-      const loadedTextures = new Map<string, THREE.Texture>();
-      const frameBoxGeo = track(
-        new THREE.BoxGeometry(HALLWAY_FRAME_W + 0.09, HALLWAY_FRAME_H + 0.09, 0.06),
-      );
-      const matPlaneGeo = track(
-        new THREE.PlaneGeometry(HALLWAY_FRAME_W + 0.02, HALLWAY_FRAME_H + 0.02),
-      );
-      const artPlaneGeo = track(
-        new THREE.PlaneGeometry(HALLWAY_FRAME_W - 0.1, HALLWAY_FRAME_H - 0.1),
-      );
-      const labelPlaneGeo = track(new THREE.PlaneGeometry(0.95, 0.33));
-      const shadowPlaneGeo = track(
-        new THREE.PlaneGeometry(HALLWAY_FRAME_W * 1.28, HALLWAY_FRAME_H * 1.2),
-      );
+      const texCache = new Map<string, THREE.Texture>();
 
-      const frameBackingMat = track(
-        new THREE.MeshStandardMaterial({ color: 0xf4eee4, roughness: 0.9, metalness: 0.0 }),
+      const bezelGeo = track(
+        new THREE.BoxGeometry(HALLWAY_FRAME_W + 0.1, HALLWAY_FRAME_H + 0.1, 0.07),
       );
+      const matGeo = track(new THREE.PlaneGeometry(HALLWAY_FRAME_W + 0.02, HALLWAY_FRAME_H + 0.02));
+      const artGeo = track(new THREE.PlaneGeometry(HALLWAY_FRAME_W - 0.12, HALLWAY_FRAME_H - 0.12));
+      const labelGeo = track(new THREE.PlaneGeometry(1.0, 0.31));
+      const matBoardMat = track(new THREE.MeshStandardMaterial({ color: 0xf6f2ea, roughness: 0.92 }));
 
-      for (const frame of STUDIO_WALL_FRAMES) {
+      for (const frame of scene3d.frames) {
         const group = new THREE.Group();
-        const radius = frame.side === "outer" ? HALLWAY_R_OUTER - 0.03 : HALLWAY_R_INNER + 0.03;
-        const fx = radius * Math.cos(frame.angle);
-        const fz = radius * Math.sin(frame.angle);
-        group.position.set(fx, 0, fz);
-        if (frame.side === "outer") {
-          group.lookAt(0, 0, 0);
-        } else {
-          group.lookAt(2 * fx, 0, 2 * fz);
-        }
-
-        const dropShadow = new THREE.Mesh(shadowPlaneGeo, contactShadowMat);
-        dropShadow.position.set(0.04, HALLWAY_FRAME_Y - 0.05, 0.01);
-        group.add(dropShadow);
-
-        const interactiveGroup = new THREE.Group();
-        group.add(interactiveGroup);
+        const r = HALLWAY_R_OUTER - 0.04;
+        group.position.set(r * Math.cos(frame.angle), 0, r * Math.sin(frame.angle));
+        group.lookAt(0, 0, 0);
 
         const bezelMat = track(
           new THREE.MeshPhysicalMaterial({
-            color: palette.trimHex,
+            color: 0x1a1a1e,
             emissive: 0xffffff,
-            emissiveIntensity: 0.0,
-            roughness: 0.25,
-            metalness: 0.78,
-            clearcoat: 0.45,
+            emissiveIntensity: 0,
+            roughness: 0.24,
+            metalness: 0.8,
+            clearcoat: 0.5,
           }),
         );
-        const bezel = new THREE.Mesh(frameBoxGeo, bezelMat);
-        bezel.position.set(0, HALLWAY_FRAME_Y, 0.045);
-        interactiveGroup.add(bezel);
+        const bezel = new THREE.Mesh(bezelGeo, bezelMat);
+        bezel.position.set(0, HALLWAY_FRAME_Y, 0.05);
+        group.add(bezel);
 
-        const matBoard = new THREE.Mesh(matPlaneGeo, frameBackingMat);
-        matBoard.position.set(0, HALLWAY_FRAME_Y, 0.077);
-        interactiveGroup.add(matBoard);
+        const board = new THREE.Mesh(matGeo, matBoardMat);
+        board.position.set(0, HALLWAY_FRAME_Y, 0.085);
+        group.add(board);
 
         const artMat = track(
-          new THREE.MeshStandardMaterial({
-            color: 0xffffff,
-            roughness: 0.56,
-            metalness: 0.04,
+          new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5, metalness: 0.03 }),
+        );
+        let tex = texCache.get(frame.imageUrl);
+        if (!tex) {
+          tex = track(
+            texLoader.load(frame.imageUrl, () => {
+              requestRender();
+            }),
+          );
+          tex.colorSpace = THREE.SRGBColorSpace;
+          tex.anisotropy = maxAniso;
+          texCache.set(frame.imageUrl, tex);
+        }
+        artMat.map = tex;
+
+        const art = new THREE.Mesh(artGeo, artMat);
+        art.position.set(0, HALLWAY_FRAME_Y, 0.09);
+        art.userData.anchorId = frame.id;
+        group.add(art);
+        interactables.push(art);
+
+        const labelMat = track(
+          new THREE.MeshBasicMaterial({
+            map: createFrameLabelTexture(frame, isDark(), maxAniso),
+            transparent: true,
           }),
         );
-        if (frame.imageUrl) {
-          let tex = loadedTextures.get(frame.imageUrl);
-          if (!tex) {
-            tex = track(
-              texLoader.load(frame.imageUrl, () => {
-                requestRender();
-              }),
-            );
-            tex.colorSpace = THREE.SRGBColorSpace;
-            tex.anisotropy = maxAniso;
-            loadedTextures.set(frame.imageUrl, tex);
-          }
-          artMat.map = tex;
-        }
-        const artMesh = new THREE.Mesh(artPlaneGeo, artMat);
-        artMesh.position.set(0, HALLWAY_FRAME_Y, 0.082);
-        artMesh.userData.anchorId = frame.id;
-        interactiveGroup.add(artMesh);
-        interactables.push(artMesh);
-
-        const labelTex = track(createWallLabelTexture(frame, theme, maxAniso));
-        const labelMat = track(new THREE.MeshBasicMaterial({ map: labelTex, transparent: true }));
-        wallLabelEntries.push({ frame, material: labelMat });
-        const labelMesh = new THREE.Mesh(labelPlaneGeo, labelMat);
-        labelMesh.position.set(
-          -HALLWAY_FRAME_W / 2 + 0.475,
-          HALLWAY_FRAME_Y - HALLWAY_FRAME_H / 2 - 0.28,
-          0.02,
+        const label = new THREE.Mesh(labelGeo, labelMat);
+        label.position.set(
+          -HALLWAY_FRAME_W / 2 + 0.5,
+          HALLWAY_FRAME_Y - HALLWAY_FRAME_H / 2 - 0.26,
+          0.03,
         );
-        group.add(labelMesh);
+        group.add(label);
 
-        frameAnimRigs.push({
-          id: frame.id,
-          interactiveGroup,
-          bezelMat,
-          hoverAmt: 0,
-          focusAmt: 0,
-        });
+        scene.add(group);
+        anchorById.set(frame.id, frame);
+        planeById.set(frame.id, art);
 
-        anchorMetaMap.set(frame.id, { anchor: frame, planeMesh: artMesh });
+        frameRigs.push({ frame, group, bezelMat, hover: 0, focus: 0 });
+      }
+
+      /* ------------------------------------------------------------ */
+      /* Windows (inner wall)                                          */
+      /* ------------------------------------------------------------ */
+
+      const winSillGeo = track(new THREE.BoxGeometry(3.6, 0.12, 0.5));
+      const winJambGeo = track(new THREE.BoxGeometry(0.13, 3.7, 0.4));
+      const winLintelGeo = track(new THREE.BoxGeometry(3.6, 0.14, 0.42));
+      const winGlassGeo = track(new THREE.PlaneGeometry(3.4, 3.6));
+      const winMullionGeo = track(new THREE.BoxGeometry(0.04, 3.6, 0.06));
+
+      for (const win of scene3d.windows) {
+        const group = new THREE.Group();
+        const r = HALLWAY_R_INNER + 0.04;
+        group.position.set(r * Math.cos(win.angle), 0, r * Math.sin(win.angle));
+        group.lookAt(2 * r * Math.cos(win.angle), 0, 2 * r * Math.sin(win.angle));
+
+        const midY = win.sillY + win.height / 2;
+
+        const sill = new THREE.Mesh(winSillGeo, trimMat);
+        sill.position.set(0, win.sillY - 0.02, 0.12);
+        group.add(sill);
+
+        const jl = new THREE.Mesh(winJambGeo, walnutMat);
+        jl.position.set(-win.width / 2 - 0.05, midY, 0.05);
+        group.add(jl);
+        const jr = new THREE.Mesh(winJambGeo, walnutMat);
+        jr.position.set(win.width / 2 + 0.05, midY, 0.05);
+        group.add(jr);
+        const lintel = new THREE.Mesh(winLintelGeo, walnutMat);
+        lintel.position.set(0, win.sillY + win.height + 0.05, 0.05);
+        group.add(lintel);
+
+        const glass = new THREE.Mesh(winGlassGeo, glassMat);
+        glass.position.set(0, midY, -0.02);
+        glass.renderOrder = 2;
+        group.add(glass);
+
+        const mullion = new THREE.Mesh(winMullionGeo, trimMat);
+        mullion.position.set(0, midY, -0.01);
+        group.add(mullion);
+
         scene.add(group);
       }
 
-      // =========================================================================
-      // 3D CGI MATRIX AI COMPANION ("Call The Matrix")
-      // Floats down from studio air, walks/glides alongside user, floats away.
-      // =========================================================================
-      const matrixBotGroup = new THREE.Group();
-      matrixBotGroup.visible = false;
-      scene.add(matrixBotGroup);
+      /* ------------------------------------------------------------ */
+      /* Founder sigil                                                 */
+      /* ------------------------------------------------------------ */
 
-      const botArmorMat = track(
-        new THREE.MeshPhysicalMaterial({
-          color: 0x161922,
-          roughness: 0.2,
-          metalness: 0.85,
-          clearcoat: 0.9,
-          clearcoatRoughness: 0.12,
-        }),
-      );
-      const botGoldMat = track(
-        new THREE.MeshPhysicalMaterial({
-          color: 0xffffff,
-          roughness: 0.2,
-          metalness: 0.85,
-          clearcoat: 0.8,
-        }),
-      );
-      const botVisorMat = track(
-        new THREE.MeshBasicMaterial({
-          color: 0x5ff2ff,
-        }),
-      );
-      const botCoreMat = track(
+      const sigilTex = track(createSigilTexture(maxAniso));
+      const sigilMat = track(
         new THREE.MeshStandardMaterial({
-          color: 0x72f5ff,
-          emissive: 0x4de6ff,
-          emissiveIntensity: 1.85,
-          roughness: 0.15,
+          map: sigilTex,
+          emissive: 0xd6b26e,
+          emissiveMap: sigilTex,
+          emissiveIntensity: 0.22,
+          roughness: 0.42,
+          metalness: 0.55,
         }),
       );
-      const botHaloMat = track(
-        new THREE.MeshBasicMaterial({
-          color: 0xffffff,
-          transparent: true,
-          opacity: 0.88,
-        }),
+      const sigilGeo = track(new THREE.PlaneGeometry(2.4, 2.4));
+      const sigil = new THREE.Mesh(sigilGeo, sigilMat);
+      const sigilR = HALLWAY_R_INNER + 0.06;
+      sigil.position.set(
+        sigilR * Math.cos(scene3d.sigil.angle),
+        2.5,
+        sigilR * Math.sin(scene3d.sigil.angle),
       );
+      sigil.lookAt(0, 2.5, 0);
+      scene.add(sigil);
 
-      // Bot torso & chest core
-      const botBodyGroup = new THREE.Group();
-      matrixBotGroup.add(botBodyGroup);
-
-      const torsoMesh = new THREE.Mesh(
-        track(new THREE.CapsuleGeometry(0.18, 0.26, 8, 16)),
-        botArmorMat,
+      const sigilFrame = new THREE.Mesh(
+        track(new THREE.TorusGeometry(1.28, 0.035, 8, 64)),
+        brassMat,
       );
-      botBodyGroup.add(torsoMesh);
+      sigilFrame.position.copy(sigil.position);
+      sigilFrame.lookAt(0, 2.5, 0);
+      scene.add(sigilFrame);
 
-      const chestRing = new THREE.Mesh(
-        track(new THREE.TorusGeometry(0.085, 0.016, 10, 24)),
-        botGoldMat,
-      );
-      chestRing.position.set(0, 0.04, 0.175);
-      botBodyGroup.add(chestRing);
+      /* ------------------------------------------------------------ */
+      /* Lighting                                                      */
+      /* ------------------------------------------------------------ */
 
-      const chestCore = new THREE.Mesh(track(new THREE.SphereGeometry(0.056, 14, 14)), botCoreMat);
-      chestCore.position.set(0, 0.04, 0.165);
-      botBodyGroup.add(chestCore);
+      const hemi = new THREE.HemisphereLight(0xffffff, 0x3a3228, 1.0);
+      scene.add(hemi);
 
-      // Head & glowing cyber-visor
-      const headGroup = new THREE.Group();
-      headGroup.position.set(0, 0.38, 0.02);
-      botBodyGroup.add(headGroup);
+      const sun = new THREE.DirectionalLight(0xffffff, 2.0);
+      scene.add(sun);
 
-      const headShell = new THREE.Mesh(track(new THREE.SphereGeometry(0.16, 18, 16)), botArmorMat);
-      headShell.scale.set(1.06, 0.92, 1.0);
-      headGroup.add(headShell);
+      const fill = new THREE.DirectionalLight(0x9bc4ff, 0.35);
+      fill.position.set(-12, 8, -10);
+      scene.add(fill);
 
-      const visor = new THREE.Mesh(track(new THREE.BoxGeometry(0.22, 0.048, 0.06)), botVisorMat);
-      visor.position.set(0, 0.01, 0.135);
-      headGroup.add(visor);
+      const sconces: THREE.PointLight[] = [];
+      for (let i = 0; i < 8; i++) {
+        const a = (i * Math.PI) / 4 + 0.2;
+        const pl = new THREE.PointLight(0xfff0d8, 0.9, 22, 1.4);
+        pl.position.set(15.2 * Math.cos(a), 4.4, 15.2 * Math.sin(a));
+        scene.add(pl);
+        sconces.push(pl);
+      }
 
-      const earL = new THREE.Mesh(
-        track(new THREE.CylinderGeometry(0.036, 0.036, 0.05, 12)),
-        botGoldMat,
-      );
-      earL.rotation.z = Math.PI / 2;
-      earL.position.set(-0.17, 0.02, 0);
-      headGroup.add(earL);
+      const applyTimeOfDay = (t: TimeOfDay) => {
+        const d = t.daylight;
+        const w = t.warmth;
 
-      const earR = new THREE.Mesh(
-        track(new THREE.CylinderGeometry(0.036, 0.036, 0.05, 12)),
-        botGoldMat,
-      );
-      earR.rotation.z = Math.PI / 2;
-      earR.position.set(0.17, 0.02, 0);
-      headGroup.add(earR);
+        hemi.intensity = 0.28 + d * 1.05;
+        hemi.color.setHex(d > 0.5 ? 0xffffff : 0x2a3a5c);
+        hemi.groundColor.setHex(d > 0.5 ? 0x8a7a66 : 0x14120f);
 
-      // Shoulder pauldrons & floating hand pods
-      const armL = new THREE.Mesh(
-        track(new THREE.CapsuleGeometry(0.048, 0.16, 6, 12)),
-        botArmorMat,
-      );
-      armL.position.set(-0.26, -0.02, 0.03);
-      armL.rotation.z = 0.22;
-      botBodyGroup.add(armL);
+        sun.intensity = 0.15 + d * 2.1;
+        sun.color.setHex(w > 0.4 ? 0xffd9a8 : d > 0.5 ? 0xfff6e8 : 0x9ec5ff);
+        const el = Math.max(0.08, Math.sin(t.sunElevation));
+        sun.position.set(
+          Math.cos(t.sunAzimuth) * 30,
+          el * 26 + 4,
+          Math.sin(t.sunAzimuth) * 30,
+        );
 
-      const armR = new THREE.Mesh(
-        track(new THREE.CapsuleGeometry(0.048, 0.16, 6, 12)),
-        botArmorMat,
-      );
-      armR.position.set(0.26, -0.02, 0.03);
-      armR.rotation.z = -0.22;
-      botBodyGroup.add(armR);
+        fill.intensity = 0.12 + (1 - d) * 0.4;
 
-      // Articulated walking/striding leg-pods
-      const legL = new THREE.Group();
-      legL.position.set(-0.09, -0.24, 0);
-      const legLMesh = new THREE.Mesh(
-        track(new THREE.CapsuleGeometry(0.05, 0.22, 6, 12)),
-        botArmorMat,
-      );
-      legLMesh.position.y = -0.14;
-      const footL = new THREE.Mesh(track(new THREE.BoxGeometry(0.09, 0.045, 0.14)), botGoldMat);
-      footL.position.set(0, -0.27, 0.03);
-      legL.add(legLMesh, footL);
-      botBodyGroup.add(legL);
-
-      const legR = new THREE.Group();
-      legR.position.set(0.09, -0.24, 0);
-      const legRMesh = new THREE.Mesh(
-        track(new THREE.CapsuleGeometry(0.05, 0.22, 6, 12)),
-        botArmorMat,
-      );
-      legRMesh.position.y = -0.14;
-      const footR = new THREE.Mesh(track(new THREE.BoxGeometry(0.09, 0.045, 0.14)), botGoldMat);
-      footR.position.set(0, -0.27, 0.03);
-      legR.add(legRMesh, footR);
-      botBodyGroup.add(legR);
-
-      // Gyroscopic CGI halo rings
-      const gyroRing1 = new THREE.Mesh(
-        track(new THREE.TorusGeometry(0.36, 0.011, 8, 36)),
-        botHaloMat,
-      );
-      gyroRing1.rotation.x = Math.PI / 2.3;
-      botBodyGroup.add(gyroRing1);
-
-      const gyroRing2 = new THREE.Mesh(
-        track(new THREE.TorusGeometry(0.42, 0.008, 8, 36)),
-        botVisorMat,
-      );
-      gyroRing2.rotation.x = -Math.PI / 2.6;
-      gyroRing2.rotation.y = 0.4;
-      botBodyGroup.add(gyroRing2);
-
-      const botPointLight = new THREE.PointLight(0x6af0ff, 1.4, 5.5, 1.5);
-      botPointLight.position.set(0, 0.15, 0.2);
-      botBodyGroup.add(botPointLight);
-
-      const botShadow = new THREE.Mesh(
-        track(new THREE.PlaneGeometry(0.95, 0.95)),
-        contactShadowMat,
-      );
-      botShadow.rotation.x = -Math.PI / 2;
-      matrixBotGroup.add(botShadow);
-
-      let botPresence = flagsRef.current.matrixActive ? 1 : 0;
-      let botStridePhase = 0;
-
-      // Live Theme Update Hook
-      themeApplyRef.current = (nextTheme: Theme) => {
-        const nextPalette = getStudioPalette(nextTheme);
-        (scene.background as THREE.Color).setHex(nextPalette.bgHex);
-        if (scene.fog instanceof THREE.Fog) {
-          scene.fog.color.setHex(nextPalette.fogHex);
+        for (const pl of sconces) {
+          pl.intensity = 0.35 + (1 - d) * 1.5;
+          pl.color.setHex(d > 0.5 ? 0xfff4e2 : 0xffe0b0);
         }
-        outerWallMat.color.setHex(nextPalette.wallTint);
-        innerWallMat.color.setHex(nextPalette.pillarTint);
-        floorMat.color.setHex(nextPalette.floorTint);
-        ceilingMat.color.setHex(nextPalette.ceilingHex);
-        trimMat.color.setHex(nextPalette.trimHex);
-        drapeMat.color.setHex(nextPalette.drapeTint);
-        drapeMat.emissive.setHex(nextPalette.drapeEmissive);
-        drapeMat.emissiveIntensity = nextPalette.drapeEmissiveIntensity;
-        drapeMat.sheenColor.setHex(nextPalette.drapeSheenColor);
-        coveEmissiveMat.color.setHex(nextPalette.coveEmissive);
-        coveEmissiveMat.emissive.setHex(nextPalette.coveEmissive);
-        coveEmissiveMat.emissiveIntensity = nextPalette.coveIntensity;
 
-        hemiLight.color.setHex(nextPalette.hemiSky);
-        hemiLight.groundColor.setHex(nextPalette.hemiGround);
-        hemiLight.intensity = nextPalette.hemiIntensity;
-        sunLight.color.setHex(nextPalette.sunColor);
-        sunLight.intensity = nextPalette.sunIntensity;
-        for (const pl of sconceLights) {
-          pl.color.setHex(nextPalette.sconceColor);
-          pl.intensity = nextPalette.sconceIntensity;
-        }
-        shaftMat.color.setHex(nextPalette.shaftColor);
-        shaftMat.opacity = nextPalette.shaftOpacity;
-        poolMat.color.setHex(nextPalette.shaftColor);
-        poolMat.opacity = nextPalette.poolOpacity;
+        coveMat.emissiveIntensity = 0.25 + (1 - d) * 1.0;
+        renderer.toneMappingExposure = 0.92 + d * 0.22;
 
-        exteriorMat.map = getSkyTex(nextTheme);
-        exteriorMat.needsUpdate = true;
-
-        for (const entry of doorwaySignEntries) {
-          const oldMap = entry.material.map;
-          entry.material.map = track(createDoorwaySignTexture(entry.doorway, nextTheme, maxAniso));
-          entry.material.needsUpdate = true;
-          oldMap?.dispose();
-        }
-        for (const entry of wallLabelEntries) {
-          const oldMap = entry.material.map;
-          entry.material.map = track(createWallLabelTexture(entry.frame, nextTheme, maxAniso));
-          entry.material.needsUpdate = true;
-          oldMap?.dispose();
-        }
-        requestRender();
+        const next = createSkyTexture(t, maxAniso);
+        skyMat.map?.dispose();
+        skyMat.map = next;
+        skyMat.needsUpdate = true;
       };
 
-      // Camera & Corridor State (frame sunlit/moonlit Window 01 leading straight to Door 01 on entry)
-      const walkOffset = getWalkOffset(isPortraitSmall);
-      const startAngle = initialAngle ?? walkOffset + 0.68;
-      let targetTh = startAngle;
-      let currentTh = startAngle;
-      let focusedAnchor: HallwayAnchor | null = null;
-      let hoveredAnchorId: string | null = null;
+      applyTimeOfDay(tod);
 
-      type GlideState = {
+      /* ------------------------------------------------------------ */
+      /* Camera state                                                  */
+      /* ------------------------------------------------------------ */
+
+      let portrait = isPortraitPhone(initialW, initialH);
+      const startAngle = initialAngle ?? scene3d.entryAngle + 0.35;
+      let currentTh = startAngle;
+      let targetTh = startAngle;
+      let focused: SceneAnchor | null = null;
+      let hoveredId: string | null = null;
+      let lookingBack = false;
+      let lookBackAmt = 0;
+
+      type Glide = {
         active: boolean;
         from: CameraPose;
         to: CameraPose;
-        startTime: number;
-        durationMs: number;
+        start: number;
+        duration: number;
       };
-      const glide: GlideState = {
+      const glide: Glide = {
         active: false,
-        from: getWalkPose(startAngle, isPortraitSmall),
-        to: getWalkPose(startAngle, isPortraitSmall),
-        startTime: 0,
-        durationMs: 950,
+        from: getWalkPose(startAngle, portrait),
+        to: getWalkPose(startAngle, portrait),
+        start: 0,
+        duration: 900,
       };
 
-      let introActive = !flagsRef.current.reducedMotion && initialAngle === null;
-      const introStartTime = performance.now();
-      const introDurationMs = 1300;
-      const introFrom = {
-        ...getWalkPose(startAngle + 0.14, isPortraitSmall),
-        r: getWalkPose(startAngle, isPortraitSmall).r - 0.35,
+      let introActive = !reducedMotion && initialAngle === null;
+      const introStart = performance.now();
+      const introFrom: CameraPose = {
+        ...getWalkPose(startAngle - 0.2, portrait),
+        r: getWalkPose(startAngle, portrait).r - 0.5,
       };
+      let pose: CameraPose = introActive ? { ...introFrom } : getWalkPose(startAngle, portrait);
 
-      let activePose: CameraPose = introActive
-        ? { ...introFrom }
-        : getWalkPose(startAngle, isPortraitSmall);
-
-      const applyCameraPose = (pose: CameraPose) => {
-        const { px, py, pz, lx, ly, lz } = poseToPositionAndLookAt(pose);
+      const applyPose = (p: CameraPose) => {
+        const { px, py, pz, lx, ly, lz } = poseToPositionAndLookAt(p);
         camera.position.set(px, py, pz);
         camera.lookAt(lx, ly, lz);
         camera.updateMatrixWorld();
       };
 
-      const projectAnchorScreenRect = (anchor: HallwayAnchor): ScreenRect => {
-        const meta = anchorMetaMap.get(anchor.id);
-        if (!meta) {
-          return { left: width / 2 - 120, top: height / 2 - 160, width: 240, height: 320 };
-        }
-        meta.planeMesh.updateWorldMatrix(true, false);
-        const box = new THREE.Box3().setFromObject(meta.planeMesh);
-        const corners = [
-          new THREE.Vector3(box.min.x, box.min.y, box.min.z),
-          new THREE.Vector3(box.max.x, box.min.y, box.min.z),
-          new THREE.Vector3(box.min.x, box.max.y, box.min.z),
-          new THREE.Vector3(box.max.x, box.max.y, box.min.z),
-          new THREE.Vector3(box.min.x, box.min.y, box.max.z),
-          new THREE.Vector3(box.max.x, box.min.y, box.max.z),
-          new THREE.Vector3(box.min.x, box.max.y, box.max.z),
-          new THREE.Vector3(box.max.x, box.max.y, box.max.z),
-        ];
+      const projectRect = (anchor: SceneAnchor): ScreenRect => {
+        const plane = planeById.get(anchor.id);
+        const w = container.clientWidth || window.innerWidth;
+        const h = container.clientHeight || window.innerHeight;
+        if (!plane) return { left: w / 2 - 100, top: h / 2 - 140, width: 200, height: 280 };
+        plane.updateWorldMatrix(true, false);
+        const box = new THREE.Box3().setFromObject(plane);
         let minX = Infinity;
         let maxX = -Infinity;
         let minY = Infinity;
         let maxY = -Infinity;
-        for (const c of corners) {
-          c.project(camera);
-          const sx = ((c.x + 1) / 2) * (container.clientWidth || window.innerWidth);
-          const sy = (-(c.y - 1) / 2) * (container.clientHeight || window.innerHeight);
+        for (let i = 0; i < 8; i++) {
+          _v.set(
+            i & 1 ? box.max.x : box.min.x,
+            i & 2 ? box.max.y : box.min.y,
+            i & 4 ? box.max.z : box.min.z,
+          );
+          _v.project(camera);
+          const sx = ((_v.x + 1) / 2) * w;
+          const sy = (-(_v.y - 1) / 2) * h;
           if (sx < minX) minX = sx;
           if (sx > maxX) maxX = sx;
           if (sy < minY) minY = sy;
@@ -1278,101 +914,105 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
         };
       };
 
-      const startFocusGlide = (anchor: HallwayAnchor) => {
-        introActive = false;
-        focusedAnchor = anchor;
-        const focusPose = getFocusPose(anchor.angle, anchor.side, isPortraitSmall, currentTh);
-        const duration = flagsRef.current.reducedMotion ? 0 : 950;
-        if (duration === 0) {
+      const beginGlide = (to: CameraPose, duration: number) => {
+        if (duration <= 0) {
           glide.active = false;
-          currentTh = focusPose.th;
-          targetTh = focusPose.th;
-          activePose = { ...focusPose };
-          applyCameraPose(activePose);
-        } else {
-          glide.active = true;
-          glide.from = { ...activePose };
-          glide.to = focusPose;
-          glide.startTime = performance.now();
-          glide.durationMs = duration;
+          currentTh = to.th;
+          targetTh = to.th;
+          pose = { ...to };
+          applyPose(pose);
+          return;
         }
-        callbacksRef.current.onAngleChange(focusPose.th);
-        const rect = projectAnchorScreenRect(anchor);
-        callbacksRef.current.onFocusChange(anchor, {
+        glide.active = true;
+        glide.from = { ...pose };
+        glide.to = to;
+        glide.start = performance.now();
+        glide.duration = duration;
+      };
+
+      const focusAnchor = (anchor: SceneAnchor) => {
+        introActive = false;
+        lookingBack = false;
+        focused = anchor;
+        const to = getFocusPose(anchor.angle, anchor.side, portrait, currentTh);
+        beginGlide(to, reducedMotion ? 0 : 880);
+        cbRef.current.onAngleChange(to.th);
+        const rect = projectRect(anchor);
+        cbRef.current.onFocusChange(anchor, {
           x: rect.left + rect.width / 2,
-          y: rect.top + rect.height * 0.54,
+          y: rect.top + rect.height * 0.5,
         });
         requestRender();
       };
 
-      const stepBackToWalk = () => {
-        if (!focusedAnchor) return;
-        const offset = getWalkOffset(isPortraitSmall);
-        const nextWalkTh = currentTh + offset;
-        focusedAnchor = null;
-        targetTh = nextWalkTh;
-        const walkPose = getWalkPose(nextWalkTh, isPortraitSmall);
-        const duration = flagsRef.current.reducedMotion ? 0 : 950;
-        if (duration === 0) {
-          glide.active = false;
-          currentTh = nextWalkTh;
-          activePose = walkPose;
-          applyCameraPose(activePose);
-        } else {
-          glide.active = true;
-          glide.from = { ...activePose };
-          glide.to = walkPose;
-          glide.startTime = performance.now();
-          glide.durationMs = duration;
+      const stepBack = () => {
+        if (!focused) return;
+        focused = null;
+        const to = getWalkPose(currentTh, portrait);
+        beginGlide(to, reducedMotion ? 0 : 820);
+        cbRef.current.onFocusChange(null, null);
+        requestRender();
+      };
+
+      const setLookBack = (next: boolean) => {
+        if (lookingBack === next) return;
+        lookingBack = next;
+        if (next) {
+          focused = null;
+          cbRef.current.onFocusChange(null, null);
         }
-        callbacksRef.current.onFocusChange(null, null);
+        cbRef.current.onLookBackChange?.(next);
         requestRender();
       };
 
       apiRef.current = {
         stepSlot: (dir) => {
-          if (focusedAnchor) stepBackToWalk();
-          const offset = getWalkOffset(isPortraitSmall);
-          targetTh = snapSlotAngle(targetTh, dir, offset);
-          if (flagsRef.current.reducedMotion) {
+          if (focused) stepBack();
+          if (lookingBack) setLookBack(false);
+          targetTh = stepToAdjacentAngle(targetTh, anchorAngles, dir);
+          if (reducedMotion) {
             currentTh = targetTh;
-            activePose = getWalkPose(currentTh, isPortraitSmall);
-            applyCameraPose(activePose);
+            pose = getWalkPose(currentTh, portrait);
+            applyPose(pose);
           }
           requestRender();
         },
         focusById: (id) => {
-          const found = ALL_HALLWAY_ANCHORS.find((a) => a.id === id);
-          if (found) startFocusGlide(found);
+          const a = anchorById.get(id);
+          if (a) focusAnchor(a);
         },
-        stepBack: () => stepBackToWalk(),
+        stepBack,
         getCurrentAngle: () => currentTh,
+        toggleLookBack: () => setLookBack(!lookingBack),
+        isLookingBack: () => lookingBack,
       };
 
-      // Pointer & Wheel Interactions
+      /* ------------------------------------------------------------ */
+      /* Interaction                                                   */
+      /* ------------------------------------------------------------ */
+
       const raycaster = new THREE.Raycaster();
-      const pointerNdc = new THREE.Vector2();
+      const ndc = new THREE.Vector2();
       let pointerDown = false;
       let startX = 0;
       let startY = 0;
       let startTargetTh = targetTh;
       let dragged = false;
-      let lastAngleReport = 0;
-      let lastMatrixReport = 0;
+      let lastReport = 0;
 
-      const updateNdc = (clientX: number, clientY: number) => {
+      const updateNdc = (cx: number, cy: number) => {
         const rect = renderer.domElement.getBoundingClientRect();
-        pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
-        pointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+        ndc.x = ((cx - rect.left) / rect.width) * 2 - 1;
+        ndc.y = -((cy - rect.top) / rect.height) * 2 + 1;
       };
 
-      const raycastAt = (clientX: number, clientY: number): HallwayAnchor | null => {
-        updateNdc(clientX, clientY);
-        raycaster.setFromCamera(pointerNdc, camera);
+      const raycastAt = (cx: number, cy: number): SceneAnchor | null => {
+        updateNdc(cx, cy);
+        raycaster.setFromCamera(ndc, camera);
         const hits = raycaster.intersectObjects(interactables, false);
-        if (hits.length === 0) return null;
-        const anchorId = hits[0].object.userData.anchorId as string | undefined;
-        return anchorId ? (anchorMetaMap.get(anchorId)?.anchor ?? null) : null;
+        if (!hits.length) return null;
+        const id = hits[0].object.userData.anchorId as string | undefined;
+        return id ? (anchorById.get(id) ?? null) : null;
       };
 
       const onPointerDown = (e: PointerEvent) => {
@@ -1387,9 +1027,9 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
 
       const onPointerMove = (e: PointerEvent) => {
         if (flagsRef.current.isOverlayOpen) {
-          if (hoveredAnchorId !== null) {
-            hoveredAnchorId = null;
-            callbacksRef.current.onHoverChange?.(null);
+          if (hoveredId !== null) {
+            hoveredId = null;
+            cbRef.current.onHoverChange?.(null);
             requestRender();
           }
           return;
@@ -1397,36 +1037,35 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
         if (pointerDown) {
           const dx = e.clientX - startX;
           const dy = e.clientY - startY;
-          if (!dragged && Math.hypot(dx, dy) > 6) {
+          if (!dragged && Math.hypot(dx, dy) > 7) {
             dragged = true;
-            if (focusedAnchor) stepBackToWalk();
+            if (focused) stepBack();
+            if (lookingBack) setLookBack(false);
           }
           if (dragged) {
-            const sensitivity = isSmallScreenViewport(window.innerWidth, window.innerHeight)
-              ? 0.0042
-              : 0.0022;
+            const sens = portrait ? 0.0045 : 0.0026;
             const delta = Math.abs(dx) > Math.abs(dy) ? dx : dy;
-            targetTh = startTargetTh + delta * sensitivity;
-            if (flagsRef.current.reducedMotion) {
+            targetTh = startTargetTh + delta * sens;
+            if (reducedMotion) {
               currentTh = targetTh;
-              activePose = getWalkPose(currentTh, isPortraitSmall);
-              applyCameraPose(activePose);
+              pose = getWalkPose(currentTh, portrait);
+              applyPose(pose);
             }
             requestRender();
           }
           return;
         }
 
-        const hovered = raycastAt(e.clientX, e.clientY);
-        const nextHoverId = hovered?.id ?? null;
-        if (nextHoverId !== hoveredAnchorId) {
-          hoveredAnchorId = nextHoverId;
-          callbacksRef.current.onHoverChange?.(hovered);
+        const hit = raycastAt(e.clientX, e.clientY);
+        const nextId = hit?.id ?? null;
+        if (nextId !== hoveredId) {
+          hoveredId = nextId;
+          cbRef.current.onHoverChange?.(hit);
           requestRender();
         }
-        renderer.domElement.style.cursor = hovered ? "pointer" : "grab";
-        if (focusedAnchor && hovered?.id === focusedAnchor.id) {
-          callbacksRef.current.onFocusChange(focusedAnchor, { x: e.clientX, y: e.clientY });
+        renderer.domElement.style.cursor = hit ? "pointer" : "grab";
+        if (focused && hit?.id === focused.id) {
+          cbRef.current.onFocusChange(focused, { x: e.clientX, y: e.clientY });
         }
       };
 
@@ -1438,67 +1077,69 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
 
         const hit = raycastAt(e.clientX, e.clientY);
         if (!hit) {
-          if (focusedAnchor) stepBackToWalk();
+          if (focused) stepBack();
           return;
         }
-        if (focusedAnchor && focusedAnchor.id === hit.id) {
-          callbacksRef.current.onActivateAnchor(hit, projectAnchorScreenRect(hit));
+        if (focused && focused.id === hit.id) {
+          cbRef.current.onActivateAnchor(hit, projectRect(hit));
         } else {
-          startFocusGlide(hit);
+          focusAnchor(hit);
         }
       };
 
       const onWheel = (e: WheelEvent) => {
         if (flagsRef.current.isOverlayOpen) return;
         e.preventDefault();
-        if (focusedAnchor) stepBackToWalk();
+        if (focused) stepBack();
+        if (lookingBack) setLookBack(false);
         const delta = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
-        targetTh -= delta * 0.0016;
-        if (flagsRef.current.reducedMotion) {
+        targetTh += delta * 0.0014;
+        if (reducedMotion) {
           currentTh = targetTh;
-          activePose = getWalkPose(currentTh, isPortraitSmall);
-          applyCameraPose(activePose);
+          pose = getWalkPose(currentTh, portrait);
+          applyPose(pose);
         }
         requestRender();
       };
 
       const onKeyDown = (e: KeyboardEvent) => {
         if (flagsRef.current.isOverlayOpen) return;
-        const targetEl = e.target as HTMLElement | null;
-        if (
-          targetEl?.isContentEditable ||
-          targetEl instanceof HTMLInputElement ||
-          targetEl instanceof HTMLTextAreaElement
-        ) {
+        const t = e.target as HTMLElement | null;
+        if (t?.isContentEditable || t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement)
           return;
-        }
-        if (e.key === "Escape" && focusedAnchor) {
-          e.preventDefault();
-          stepBackToWalk();
+
+        if (e.key === "Escape") {
+          if (focused) {
+            e.preventDefault();
+            stepBack();
+          } else if (lookingBack) {
+            e.preventDefault();
+            setLookBack(false);
+          }
         } else if (e.key === "ArrowRight" || e.key === "ArrowDown") {
           e.preventDefault();
           apiRef.current.stepSlot(1);
         } else if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
           e.preventDefault();
           apiRef.current.stepSlot(-1);
-        } else if (e.key === "Enter" && focusedAnchor) {
+        } else if (e.key === "Enter" && focused) {
           e.preventDefault();
-          callbacksRef.current.onActivateAnchor(
-            focusedAnchor,
-            projectAnchorScreenRect(focusedAnchor),
-          );
+          cbRef.current.onActivateAnchor(focused, projectRect(focused));
+        } else if (e.key.toLowerCase() === "b") {
+          e.preventDefault();
+          setLookBack(!lookingBack);
         }
       };
 
       const onResize = () => {
         const w = container.clientWidth || window.innerWidth;
         const h = container.clientHeight || window.innerHeight;
-        isPortraitSmall = isSmallScreenViewport(w, h) && h > w;
-        camera.fov = w >= h ? 56 : 70;
+        portrait = isPortraitPhone(w, h);
+        camera.fov = fovForViewport(w, h);
         camera.aspect = w / h;
         camera.updateProjectionMatrix();
         renderer.setSize(w, h);
-        renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+        renderer.setPixelRatio(dprCap);
         requestRender();
       };
 
@@ -1509,277 +1150,184 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
       window.addEventListener("keydown", onKeyDown);
       window.addEventListener("resize", onResize);
 
-      let frameId = 0;
+      /* ------------------------------------------------------------ */
+      /* Render loop                                                   */
+      /* ------------------------------------------------------------ */
+
+      let rafId = 0;
       let disposed = false;
-      let renderBusy = false;
-      let renderDirty = false;
       let lastTime = performance.now();
+      let frameTimes: number[] = [];
+      let qualityCooldown = 0;
 
-      function afterDraw(cb: () => void) {
-        if (disposed) return;
-        const gl = renderer.getContext() as WebGL2RenderingContext;
-        if (!gl || typeof gl.fenceSync !== "function") {
-          frameId = window.setTimeout(cb, 80);
-          return;
-        }
-        const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-        gl.flush();
-        const poll = () => {
-          if (disposed) {
-            if (sync) gl.deleteSync(sync);
-            return;
-          }
-          const state = sync ? gl.getSyncParameter(sync, gl.SYNC_STATUS) : gl.SIGNALED;
-          if (state === gl.UNSIGNALED) {
-            frameId = window.setTimeout(poll, 5);
-          } else {
-            if (sync) gl.deleteSync(sync);
-            frameId = window.setTimeout(cb, 80);
-          }
-        };
-        frameId = window.setTimeout(poll, 5);
-      }
-
-      const animateDrapes = (elapsedSec: number) => {
-        if (flagsRef.current.reducedMotion || isSoftwareGl) return;
-        for (const rig of drapeRigs) {
-          const posAttr = rig.mesh.geometry.attributes.position as THREE.BufferAttribute;
-          for (let v = 0; v < posAttr.count; v++) {
-            const yNorm = Math.max(0, (1.65 - posAttr.getY(v)) / 3.3);
-            const sway =
-              Math.sin(elapsedSec * 1.15 + rig.phase + posAttr.getX(v) * 2.8) * 0.045 * yNorm;
-            posAttr.setZ(v, rig.baseZ[v] + sway);
-          }
-          posAttr.needsUpdate = true;
+      const animateBirds = (t: number) => {
+        const activity = tod.birdActivity;
+        for (let i = 0; i < birds.length; i++) {
+          const b = birds[i];
+          const visible = activity > 0.02 && i / birds.length < activity;
+          b.mesh.visible = visible;
+          if (!visible) continue;
+          const a = b.phase + t * b.speed;
+          b.mesh.position.set(
+            Math.cos(a) * b.radius,
+            b.y + Math.sin(t * 0.9 + b.bob) * 0.5,
+            Math.sin(a) * b.radius,
+          );
+          b.mesh.lookAt(0, b.mesh.position.y, 0);
+          const flap = 0.75 + Math.abs(Math.sin(t * 6 + b.phase)) * 0.5;
+          b.mesh.scale.set(1, flap, 1);
         }
       };
 
-      function stepFrame() {
+      const step = () => {
         if (disposed) return;
         const now = performance.now();
         const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
         lastTime = now;
 
-        const prevTh = currentTh;
-        let needsMore = false;
+        frameTimes.push(dt);
+        if (frameTimes.length > 90) frameTimes.shift();
+        if (frameTimes.length === 90 && now > qualityCooldown) {
+          const avg = frameTimes.reduce((a, b) => a + b, 0) / frameTimes.length;
+          if (avg > 0.026 && dprCap > 1) {
+            dprCap = Math.max(1, dprCap - 0.25);
+            renderer.setPixelRatio(dprCap);
+            qualityCooldown = now + 2500;
+            frameTimes = [];
+          }
+        }
 
         if (introActive) {
-          const t = Math.min(1, (now - introStartTime) / introDurationMs);
+          const t = Math.min(1, (now - introStart) / 1200);
           const k = easeExpoOut(t);
-          const targetPose = getWalkPose(startAngle, isPortraitSmall);
-          activePose = {
-            th: introFrom.th + (targetPose.th - introFrom.th) * k,
-            r: introFrom.r + (targetPose.r - introFrom.r) * k,
-            yaw: introFrom.yaw + (targetPose.yaw - introFrom.yaw) * k,
-            y: introFrom.y + (targetPose.y - introFrom.y) * k,
-            pitch: introFrom.pitch + (targetPose.pitch - introFrom.pitch) * k,
+          const target = getWalkPose(startAngle, portrait);
+          pose = {
+            th: introFrom.th + (target.th - introFrom.th) * k,
+            r: introFrom.r + (target.r - introFrom.r) * k,
+            yaw: introFrom.yaw + (target.yaw - introFrom.yaw) * k,
+            y: introFrom.y + (target.y - introFrom.y) * k,
+            pitch: introFrom.pitch + (target.pitch - introFrom.pitch) * k,
           };
-          currentTh = activePose.th;
+          currentTh = pose.th;
           if (t >= 1) introActive = false;
-          else needsMore = true;
         } else if (glide.active) {
-          const t = Math.min(1, (now - glide.startTime) / glide.durationMs);
-          activePose = interpolateFocusPose(glide.from, glide.to, t);
-          currentTh = activePose.th;
+          const t = Math.min(1, (now - glide.start) / glide.duration);
+          pose = interpolateFocusPose(glide.from, glide.to, t);
+          currentTh = pose.th;
           targetTh = currentTh;
-          applyCameraPose(activePose);
-          if (focusedAnchor) {
-            const rect = projectAnchorScreenRect(focusedAnchor);
-            callbacksRef.current.onFocusChange(focusedAnchor, {
+          if (focused) {
+            const rect = projectRect(focused);
+            cbRef.current.onFocusChange(focused, {
               x: rect.left + rect.width / 2,
-              y: rect.top + rect.height * 0.52,
+              y: rect.top + rect.height * 0.5,
             });
           }
-          if (t >= 1) {
-            glide.active = false;
-          } else {
-            needsMore = true;
+          if (t >= 1) glide.active = false;
+        } else if (!focused) {
+          currentTh = dampValue(currentTh, targetTh, dt, 0.26);
+          const walk = getWalkPose(currentTh, portrait);
+          const targetLook = lookingBack ? 1 : 0;
+          lookBackAmt = dampValue(lookBackAmt, targetLook, dt, 0.22);
+          pose = {
+            ...walk,
+            yaw: walk.yaw - Math.PI * lookBackAmt,
+            pitch: walk.pitch * (1 - lookBackAmt),
+          };
+        }
+
+        applyPose(pose);
+
+        for (const rig of doorRigs) {
+          const th = hoveredId === rig.door.id ? 1 : 0;
+          const tf = focused?.id === rig.door.id ? 1 : 0;
+          rig.hover = dampValue(rig.hover, th, dt, 0.12);
+          rig.focus = dampValue(rig.focus, tf, dt, 0.12);
+
+          if (rig.closing) {
+            rig.closeAmt = Math.min(1, rig.closeAmt + dt * 1.6);
           }
-        } else if (!focusedAnchor) {
-          const nextTh = dampValue(currentTh, targetTh, dt, 0.36);
-          if (Math.abs(targetTh - nextTh) > 1e-4) {
-            currentTh = nextTh;
-            needsMore = true;
-          } else {
-            currentTh = targetTh;
-          }
-          activePose = getWalkPose(currentTh, isPortraitSmall);
+
+          const openAngle = rig.door.isExit ? -1.15 : 0.16;
+          const base = openAngle + (0 - openAngle) * rig.closeAmt;
+          rig.leafPivot.rotation.y = base + rig.hover * 0.1 + rig.focus * 0.22;
+
+          rig.portalMat.opacity = 0.18 + rig.hover * 0.2 + rig.focus * 0.3;
+          rig.sconceMat.emissiveIntensity = 0.5 + rig.hover * 0.7 + rig.focus * 1.0;
+          rig.glowMat.opacity = 0.1 + rig.hover * 0.16 + rig.focus * 0.24;
         }
 
-        // Subtle hover & focus depth/glow animation on doorways and frames
-        const animSpeed = flagsRef.current.reducedMotion ? 1 : dt * 10;
-        for (const rig of doorAnimRigs) {
-          const targetHover = hoveredAnchorId === rig.id ? 1 : 0;
-          const targetFocus = focusedAnchor?.id === rig.id ? 1 : 0;
-          const dH = targetHover - rig.hoverAmt;
-          const dF = targetFocus - rig.focusAmt;
-          if (Math.abs(dH) > 0.005 || Math.abs(dF) > 0.005) {
-            rig.hoverAmt += dH * Math.min(1, animSpeed);
-            rig.focusAmt += dF * Math.min(1, animSpeed);
-            needsMore = true;
-          } else {
-            rig.hoverAmt = targetHover;
-            rig.focusAmt = targetFocus;
-          }
-          rig.interactiveGroup.position.z = rig.hoverAmt * 0.065 + rig.focusAmt * 0.04;
-          rig.leafPivot.rotation.y = 0.22 + rig.hoverAmt * 0.15 + rig.focusAmt * 0.36;
-          rig.portalMat.opacity = 0.25 + rig.hoverAmt * 0.24 + rig.focusAmt * 0.34;
-          rig.sconceMat.emissiveIntensity = 0.42 + rig.hoverAmt * 0.85 + rig.focusAmt * 1.1;
-          rig.floorGlowMat.opacity = 0.16 + rig.hoverAmt * 0.24 + rig.focusAmt * 0.32;
+        for (const rig of frameRigs) {
+          const th = hoveredId === rig.frame.id ? 1 : 0;
+          const tf = focused?.id === rig.frame.id ? 1 : 0;
+          rig.hover = dampValue(rig.hover, th, dt, 0.12);
+          rig.focus = dampValue(rig.focus, tf, dt, 0.12);
+          rig.bezelMat.emissiveIntensity = rig.hover * 0.4 + rig.focus * 0.3;
+          rig.group.position.y = rig.hover * 0.012 + rig.focus * 0.006;
         }
 
-        for (const rig of frameAnimRigs) {
-          const targetHover = hoveredAnchorId === rig.id ? 1 : 0;
-          const targetFocus = focusedAnchor?.id === rig.id ? 1 : 0;
-          const dH = targetHover - rig.hoverAmt;
-          const dF = targetFocus - rig.focusAmt;
-          if (Math.abs(dH) > 0.005 || Math.abs(dF) > 0.005) {
-            rig.hoverAmt += dH * Math.min(1, animSpeed);
-            rig.focusAmt += dF * Math.min(1, animSpeed);
-            needsMore = true;
-          } else {
-            rig.hoverAmt = targetHover;
-            rig.focusAmt = targetFocus;
-          }
-          rig.interactiveGroup.position.z = rig.hoverAmt * 0.045 + rig.focusAmt * 0.02;
-          rig.bezelMat.emissiveIntensity = rig.hoverAmt * 0.45 + rig.focusAmt * 0.35;
-        }
+        sigilMat.emissiveIntensity = 0.18 + Math.sin(now * 0.0011) * 0.08;
 
-        applyCameraPose(activePose);
-
-        // Update 3D CGI Matrix AI Companion (floats down, walks alongside ahead in corridor, floats away)
-        const targetBot = flagsRef.current.matrixActive ? 1 : 0;
-        const botDelta = targetBot - botPresence;
-        if (Math.abs(botDelta) > 0.005) {
-          botPresence = flagsRef.current.reducedMotion
-            ? targetBot
-            : botPresence + botDelta * Math.min(1, Math.max(dt, 0.016) * 8.5);
-          needsMore = true;
-        } else {
-          botPresence = targetBot;
-        }
-
-        if (botPresence > 0.01) {
-          matrixBotGroup.visible = true;
-          const angularVel = Math.abs(currentTh - prevTh) / Math.max(dt, 0.001);
-          const strideBlend = Math.min(1, angularVel * 1.8);
-          botStridePhase += dt * (2.6 + strideBlend * 8.5);
-
-          // Corridor forward direction decreases theta (tx = sinTh, tz = -cosTh), so subtract to place bot ahead in view
-          const botTh = focusedAnchor
-            ? currentTh - 0.11
-            : currentTh - (isPortraitSmall ? 0.25 : 0.28);
-          const botR = focusedAnchor
-            ? focusedAnchor.side === "outer"
-              ? 15.1
-              : 14.9
-            : isPortraitSmall
-              ? 14.7
-              : 15.05;
-          const floatAscent = (1 - botPresence) * 1.95;
-          const hoverBob = flagsRef.current.reducedMotion ? 0 : Math.sin(now * 0.0032) * 0.06;
-          const botY = 1.12 + hoverBob + floatAscent;
-
-          matrixBotGroup.position.set(botR * Math.cos(botTh), 0, botR * Math.sin(botTh));
-          botBodyGroup.position.y = botY;
-          botBodyGroup.scale.setScalar(1.12);
-          botBodyGroup.rotation.y =
-            Math.atan2(
-              camera.position.x - matrixBotGroup.position.x,
-              camera.position.z - matrixBotGroup.position.z,
-            ) +
-            Math.sin(now * 0.0014) * 0.08;
-
-          // Articulated stride legs + orbital CGI gyro rings
-          const legSwing = Math.sin(botStridePhase) * (0.1 + strideBlend * 0.48);
-          legL.rotation.x = legSwing;
-          legR.rotation.x = -legSwing;
-          armL.rotation.x = -legSwing * 0.6;
-          armR.rotation.x = legSwing * 0.6;
-
-          gyroRing1.rotation.z = now * 0.0018;
-          gyroRing2.rotation.z = -now * 0.0024;
-          botCoreMat.emissiveIntensity = 1.6 + Math.sin(now * 0.005) * 0.45;
-          botShadow.scale.setScalar(Math.max(0.2, botPresence));
-          needsMore = needsMore || flagsRef.current.matrixActive;
-        } else {
-          matrixBotGroup.visible = false;
-        }
-
-        // Subtle exterior parallax shift synced to corridor angle
-        exteriorSkyMesh.rotation.y = currentTh * 0.25;
-        animateDrapes(now * 0.001);
+        animateBirds(now * 0.001);
+        skyMesh.rotation.y = currentTh * 0.12;
 
         renderer.render(scene, camera);
 
-        if (now - lastAngleReport > 140) {
-          lastAngleReport = now;
-          callbacksRef.current.onAngleChange(currentTh);
+        if (now - lastReport > 120) {
+          lastReport = now;
+          cbRef.current.onAngleChange(currentTh);
         }
 
-        if (now - lastMatrixReport > 60) {
-          lastMatrixReport = now;
-          if (botPresence > 0.04) {
-            _projVec.set(
-              matrixBotGroup.position.x,
-              botBodyGroup.position.y + 0.15,
-              matrixBotGroup.position.z,
-            );
-            _projVec.project(camera);
-            const sx = ((_projVec.x + 1) / 2) * (container?.clientWidth || window.innerWidth);
-            const sy = (-(_projVec.y - 1) / 2) * (container?.clientHeight || window.innerHeight);
-            callbacksRef.current.onMatrixScreenPos?.({ x: sx, y: sy, presence: botPresence });
-          } else {
-            callbacksRef.current.onMatrixScreenPos?.(null);
-          }
-        }
-
-        const done = () => {
-          renderBusy = false;
-          if (disposed) return;
-          if (renderDirty || needsMore || (!flagsRef.current.reducedMotion && !isSoftwareGl)) {
-            requestRender();
-          }
-        };
-
-        if (isSoftwareGl) afterDraw(done);
-        else done();
-      }
+        rafId = requestAnimationFrame(step);
+      };
 
       function requestRender() {
         if (disposed) return;
-        if (renderBusy) {
-          renderDirty = true;
-          return;
+        if (!rafId) rafId = requestAnimationFrame(step);
+      }
+
+      wakeRef.current = requestRender;
+
+      const todTimer = window.setInterval(() => {
+        const next = computeTimeOfDay();
+        if (Math.abs(next.hour - tod.hour) > 0.008) {
+          tod = next;
+          applyTimeOfDay(tod);
+          cbRef.current.onTimeOfDay?.(tod);
         }
-        renderBusy = true;
-        renderDirty = false;
-        frameId = requestAnimationFrame(stepFrame);
-      }
+      }, 60_000);
 
-      wakeRenderRef.current = requestRender;
+      themeRef.current = (next: Theme) => {
+        const dark = next === "dark";
+        floorMat.color.setHex(dark ? 0x2a2119 : 0xd8c6ae);
+        wallMat.color.setHex(dark ? 0x3a3740 : 0xf2f0ec);
+        galleryMat.color.setHex(dark ? 0x2f2c34 : 0xe8e4dc);
+        ceilingMat.color.setHex(dark ? 0x14151b : 0xf6f5f2);
+        trimMat.color.setHex(dark ? 0xe8e6e2 : 0xffffff);
+        for (const rig of doorRigs) {
+          rig.signMat.map?.dispose();
+          rig.signMat.map = createDoorSignTexture(rig.door, dark, maxAniso);
+          rig.signMat.needsUpdate = true;
+        }
+        requestRender();
+      };
 
-      if (!isSoftwareGl) {
-        renderer.compile(scene, camera);
-      }
-      applyCameraPose(activePose);
+      if (!isSoftwareGl) renderer.compile(scene, camera);
+      applyPose(pose);
       renderer.render(scene, camera);
-      callbacksRef.current.onReady();
+      cbRef.current.onReady();
       requestRender();
 
       return () => {
         disposed = true;
-        cancelAnimationFrame(frameId);
-        clearTimeout(frameId);
+        cancelAnimationFrame(rafId);
+        window.clearInterval(todTimer);
         renderer.domElement.removeEventListener("pointerdown", onPointerDown);
         window.removeEventListener("pointermove", onPointerMove);
         window.removeEventListener("pointerup", onPointerUp);
         renderer.domElement.removeEventListener("wheel", onWheel);
         window.removeEventListener("keydown", onKeyDown);
         window.removeEventListener("resize", onResize);
-        for (const d of disposables) {
-          d.dispose();
-        }
+        for (const d of disposables) d.dispose();
         renderer.dispose();
       };
       // eslint-disable-next-line react-hooks/exhaustive-deps

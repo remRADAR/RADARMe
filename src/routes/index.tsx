@@ -1,5 +1,14 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, ArrowRight, ArrowUpRight, DoorOpen, Settings, X } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  ArrowUpRight,
+  DoorOpen,
+  Eye,
+  RotateCcw,
+  Settings,
+  X,
+} from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   StudioHallway3D,
@@ -8,23 +17,27 @@ import {
 } from "@/components/hallway/StudioHallway3D";
 import { useStudioFrame } from "@/components/layout/StudioFrameContext";
 import {
-  ALL_HALLWAY_ANCHORS,
-  type HallwayAnchor,
-  type StudioDoorway,
-  type StudioWallFramePlaceholder,
-} from "@/config/hallwayRegistry";
+  sceneAnchors,
+  buildHallwayScene,
+  type SceneAnchor,
+  type SceneDoor,
+  type SceneFrame,
+} from "@/config/hallwayScene";
 import { loadHallwayMemory, saveHallwayMemory } from "@/lib/hallwayState";
+import { STUDIO_DOORWAYS } from "@/config/hallwayRegistry";
 import { useTheme } from "@/lib/theme";
+import type { TimeOfDay } from "@/lib/timeOfDay";
 
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "STAY AKTIV — Music Studio Hallway" },
+      { title: "STAY AKTIV — RADARMe Hallway" },
       {
         name: "description",
         content:
-          "Walk the 3D Music Studio Hallway with open draped windows, day/night device lighting, twin-door wings, and room doorways.",
+          "Walk the RADARMe hallway: a one-sided gallery of remRADAR hero art, live day/night exterior, and doors to every room.",
       },
+      { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
     ],
   }),
   component: StudioHallwayPage,
@@ -68,11 +81,13 @@ function StudioHallwayPage() {
   const [ready, setReady] = useState(false);
   const [veilGone, setVeilGone] = useState(false);
 
-  const [focusedAnchor, setFocusedAnchor] = useState<HallwayAnchor | null>(null);
-  const [hoveredAnchor, setHoveredAnchor] = useState<HallwayAnchor | null>(null);
+  const [focusedAnchor, setFocusedAnchor] = useState<SceneAnchor | null>(null);
+  const [hoveredAnchor, setHoveredAnchor] = useState<SceneAnchor | null>(null);
   const [pillPos, setPillPos] = useState<{ x: number; y: number } | null>(null);
-  const [activeFrame, setActiveFrame] = useState<StudioWallFramePlaceholder | null>(null);
-  const [enteringDoor, setEnteringDoor] = useState<StudioDoorway | null>(null);
+  const [activeFrame, setActiveFrame] = useState<SceneFrame | null>(null);
+  const [enteringDoor, setEnteringDoor] = useState<SceneDoor | null>(null);
+  const [lookingBack, setLookingBack] = useState(false);
+  const [tod, setTod] = useState<TimeOfDay | null>(null);
 
   useEffect(() => {
     const failsafe = window.setTimeout(() => setReady(true), 4000);
@@ -85,17 +100,18 @@ function StudioHallwayPage() {
     return () => window.clearTimeout(timer);
   }, [ready, reducedMotion]);
 
-  // Register hallway walk handler for Floorplan Map / Matrix navigation from any route
+  const allAnchors = useMemo(() => sceneAnchors(buildHallwayScene()), []);
+
   useEffect(() => {
     registerWalkHandler((doorwayId: string) => {
-      const target = ALL_HALLWAY_ANCHORS.find((a) => a.id === doorwayId);
+      const target = allAnchors.find((a) => a.id === doorwayId);
       if (target) {
         setActiveFrame(null);
         hallwayRef.current?.focusById(target.id);
       }
     });
     return () => registerWalkHandler(null);
-  }, [registerWalkHandler]);
+  }, [registerWalkHandler, allAnchors]);
 
   const handleReady = useCallback(() => setReady(true), []);
 
@@ -108,7 +124,7 @@ function StudioHallwayPage() {
   );
 
   const handleFocusChange = useCallback(
-    (anchor: HallwayAnchor | null, pos: { x: number; y: number } | null) => {
+    (anchor: SceneAnchor | null, pos: { x: number; y: number } | null) => {
       setFocusedAnchor(anchor);
       setPillPos(pos);
       if (anchor) {
@@ -120,27 +136,41 @@ function StudioHallwayPage() {
   );
 
   const enterDoorwayOrWing = useCallback(
-    (doorway: StudioDoorway) => {
+    (doorway: SceneDoor) => {
       const thNow = hallwayRef.current?.getCurrentAngle() ?? currentAngle;
       saveHallwayMemory(thNow, doorway.id);
       setMenuOpen(false);
       setMapOpen(false);
 
       if (doorway.entryKind === "wing") {
-        setActiveWing(doorway);
+        // The wing overlay speaks the adapter vocabulary; project the scene door.
+        const wingDoorway = STUDIO_DOORWAYS.find((d) => d.id === doorway.id);
+        if (wingDoorway) setActiveWing(wingDoorway);
         return;
       }
 
-      if (!doorway.route) return;
+      // The exit door is a closing door: it swings shut behind the visitor and
+      // can be reopened to come back. The transition overlay carries that beat.
       setEnteringDoor(doorway);
-      void navigate({ to: doorway.route });
+      const delay = reducedMotion ? 0 : doorway.isExit ? 900 : 620;
+      window.setTimeout(() => {
+        if (doorway.isExit) {
+          const external = doorway.subRooms.find((s) => s.externalUrl)?.externalUrl;
+          if (external) {
+            window.open(external, "_blank", "noopener,noreferrer");
+          }
+          setEnteringDoor(null);
+          return;
+        }
+        if (doorway.route) void navigate({ to: doorway.route });
+      }, delay);
     },
-    [currentAngle, navigate, setActiveWing, setMapOpen, setMenuOpen],
+    [currentAngle, navigate, reducedMotion, setActiveWing, setMapOpen, setMenuOpen],
   );
 
   const handleActivateAnchor = useCallback(
-    (anchor: HallwayAnchor, _rect: ScreenRect) => {
-      if (anchor.kind === "doorway") {
+    (anchor: SceneAnchor, _rect: ScreenRect) => {
+      if (anchor.kind === "door") {
         enterDoorwayOrWing(anchor);
       } else {
         setActiveFrame(anchor);
@@ -149,11 +179,15 @@ function StudioHallwayPage() {
     [enterDoorwayOrWing],
   );
 
+  const toggleLookBack = useCallback(() => {
+    hallwayRef.current?.toggleLookBack();
+  }, []);
+
   const isOverlayOpen =
     mapOpen || activeWing !== null || activeFrame !== null || enteringDoor !== null;
   const isDaylight = theme === "light";
 
-  const focusedDoorway = focusedAnchor?.kind === "doorway" ? focusedAnchor : null;
+  const focusedDoorway = focusedAnchor?.kind === "door" ? focusedAnchor : null;
   const focusedFrame = focusedAnchor?.kind === "frame" ? focusedAnchor : null;
 
   return (
@@ -161,6 +195,7 @@ function StudioHallwayPage() {
       className="studio-hallway-stage"
       data-theme-mode={mode}
       data-studio-lighting={isDaylight ? "day" : "night"}
+      data-looking-back={lookingBack ? "true" : "false"}
     >
       <StudioHallway3D
         ref={hallwayRef}
@@ -174,6 +209,8 @@ function StudioHallwayPage() {
         onAngleChange={handleAngleChange}
         onHoverChange={setHoveredAnchor}
         onMatrixScreenPos={setMatrixScreenPos}
+        onLookBackChange={setLookingBack}
+        onTimeOfDay={setTod}
         onReady={handleReady}
       />
 
@@ -182,9 +219,8 @@ function StudioHallwayPage() {
         <div aria-hidden="true" className={`studio-hallway-veil ${ready ? "is-gone" : ""}`} />
       )}
 
-      {/* Hallway-Specific Spatial Controls (Walk Arrows, Contextual Hint, Two-Step Door Reveal) */}
       <div className="studio-hallway-hud">
-        {/* Left Corridor Walk Stepper */}
+        {/* Corridor walk stepper + look-behind */}
         <div className="studio-hallway-arrows" role="group" aria-label="Walk hallway">
           <button
             type="button"
@@ -202,45 +238,65 @@ function StudioHallwayPage() {
           >
             <ArrowRight size={16} aria-hidden />
           </button>
+          <button
+            type="button"
+            onClick={toggleLookBack}
+            aria-label={lookingBack ? "Turn back to the hallway" : "Turn around and look behind"}
+            aria-pressed={lookingBack}
+            className={`studio-hallway-arrow studio-hallway-arrow--look ${lookingBack ? "is-active" : ""}`}
+            data-testid="hallway-look-back"
+          >
+            {lookingBack ? <RotateCcw size={16} aria-hidden /> : <Eye size={16} aria-hidden />}
+          </button>
         </div>
 
-        {/* Contextual Spatial Hint */}
+        {/* Contextual spatial hint */}
         <div className="studio-hallway-hint" aria-live="polite">
-          {focusedDoorway ? (
+          {lookingBack ? (
+            <>
+              <p className="studio-hallway-hint__primary">The wall behind you</p>
+              <p className="studio-hallway-hint__secondary">Tap the eye to turn back</p>
+            </>
+          ) : focusedDoorway ? (
             <>
               <p className="studio-hallway-hint__primary">
                 {focusedDoorway.title} revealed — click again to{" "}
-                {focusedDoorway.entryKind === "wing" ? "enter 2-door hallway" : "step inside"}.
+                {focusedDoorway.entryKind === "wing"
+                  ? "enter the two-door hallway"
+                  : focusedDoorway.isExit
+                    ? "step through and leave"
+                    : "step inside"}
+                .
               </p>
               <p className="studio-hallway-hint__secondary">Esc or tap away to step back</p>
             </>
           ) : focusedFrame ? (
             <>
               <p className="studio-hallway-hint__primary">
-                Slot #{focusedFrame.number} focused — click again to inspect archive frame.
+                Wall image #{focusedFrame.number} focused — click again to view it full.
               </p>
               <p className="studio-hallway-hint__secondary">Esc or tap away to step back</p>
             </>
           ) : hoveredAnchor ? (
             <>
               <p className="studio-hallway-hint__primary">
-                {hoveredAnchor.kind === "doorway"
+                {hoveredAnchor.kind === "door"
                   ? `${hoveredAnchor.entryKind === "wing" ? "Wing" : "Door"} ${hoveredAnchor.number} · ${hoveredAnchor.title}`
-                  : `Archive Frame #${hoveredAnchor.number}`}
+                  : `Wall image #${hoveredAnchor.number}`}
               </p>
-              <p className="studio-hallway-hint__secondary">Click to preview door</p>
+              <p className="studio-hallway-hint__secondary">Click to preview</p>
             </>
           ) : (
             <>
-              <p className="studio-hallway-hint__primary">Scroll or drag along the studio curve</p>
+              <p className="studio-hallway-hint__primary">Scroll or drag along the gallery</p>
               <p className="studio-hallway-hint__secondary">
-                {isDaylight ? "Daylight · Device Sync" : "Night Session · Device Sync"}
+                {tod ? tod.label : isDaylight ? "Daylight" : "Night session"}
               </p>
             </>
           )}
         </div>
 
-        {/* Two-Step Door Reveal Card (Floats cleanly above the STAY AKTIV logo when a door is clicked once) */}
+        {/* Door reveal card */}
         {focusedDoorway && !isOverlayOpen && (
           <section
             className="studio-hallway-door-reveal studio-hallway-door-reveal--floating pointer-events-auto"
@@ -261,9 +317,11 @@ function StudioHallwayPage() {
                           : "#0369a1",
                 }}
               >
-                {focusedDoorway.entryKind === "wing"
-                  ? `Wing ${focusedDoorway.number} · Hallway to 2 Doors`
-                  : `Door ${focusedDoorway.number} · Studio Room`}
+                {focusedDoorway.isExit
+                  ? `Exit ${focusedDoorway.number} · Leaves RADARMe`
+                  : focusedDoorway.entryKind === "wing"
+                    ? `Wing ${focusedDoorway.number} · Two Doors`
+                    : `Door ${focusedDoorway.number} · Studio Room`}
               </span>
               <button
                 type="button"
@@ -297,9 +355,11 @@ function StudioHallwayPage() {
               >
                 <DoorOpen size={14} aria-hidden />
                 <span>
-                  {focusedDoorway.entryKind === "wing"
-                    ? "Enter 2-Door Hallway"
-                    : `Enter ${focusedDoorway.title}`}
+                  {focusedDoorway.isExit
+                    ? "Step Through & Leave"
+                    : focusedDoorway.entryKind === "wing"
+                      ? "Enter Two-Door Hallway"
+                      : `Enter ${focusedDoorway.title}`}
                 </span>
                 <ArrowUpRight size={14} aria-hidden />
               </button>
@@ -329,7 +389,7 @@ function StudioHallwayPage() {
         )}
       </div>
 
-      {/* Projected Focus Pill over the Doorway / Frame */}
+      {/* Projected focus pill */}
       {focusedAnchor && pillPos && !isOverlayOpen && (
         <button
           type="button"
@@ -344,28 +404,30 @@ function StudioHallwayPage() {
           data-testid="studio-focus-pill"
         >
           <span>
-            {focusedAnchor.kind === "doorway"
-              ? focusedAnchor.entryKind === "wing"
-                ? "Open Wing →"
-                : "Step Inside →"
-              : `Inspect Slot #${focusedAnchor.number} →`}
+            {focusedAnchor.kind === "door"
+              ? focusedAnchor.isExit
+                ? "Step Through →"
+                : focusedAnchor.entryKind === "wing"
+                  ? "Open Wing →"
+                  : "Step Inside →"
+              : `View Image #${focusedAnchor.number} →`}
           </span>
         </button>
       )}
 
-      {/* Wall Frame Placeholder Detail Sheet (Reserved for Hall of Music Icons) */}
+      {/* Wall image detail sheet */}
       {activeFrame && (
         <section
           role="dialog"
           aria-modal="true"
-          aria-label={`Archive frame ${activeFrame.number}`}
+          aria-label={`Wall image ${activeFrame.number}`}
           className="studio-hallway-overlay"
         >
           <div className="mx-auto max-w-2xl space-y-6 rounded-3xl border border-[var(--studio-border)] bg-[var(--studio-panel)] p-6 sm:p-8">
             <div className="flex items-start justify-between gap-4">
               <div>
                 <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-[var(--studio-accent-text)]">
-                  {activeFrame.era} · Slot #{activeFrame.number}
+                  {activeFrame.era} · #{activeFrame.number}
                 </p>
                 <h2
                   className="mt-1 text-3xl font-semibold uppercase"
@@ -384,7 +446,7 @@ function StudioHallwayPage() {
                 type="button"
                 onClick={() => setActiveFrame(null)}
                 className="studio-hallway-icon-btn"
-                aria-label="Close archive frame sheet"
+                aria-label="Close wall image"
               >
                 <X size={16} aria-hidden />
                 <span>Close</span>
@@ -429,15 +491,19 @@ function StudioHallwayPage() {
         </section>
       )}
 
-      {/* Doorway Entry Sequence Overlay */}
+      {/* Doorway entry sequence — the closing-door beat for the exit */}
       {enteringDoor && (
-        <div role="status" aria-live="polite" className="studio-hallway-transition">
+        <div
+          role="status"
+          aria-live="polite"
+          className={`studio-hallway-transition ${enteringDoor.isExit ? "is-exit" : ""}`}
+        >
           <div className="space-y-2">
             <p
               className="font-mono text-xs uppercase tracking-[0.24em]"
               style={{ color: enteringDoor.accentHex }}
             >
-              Entering Room {enteringDoor.number}
+              {enteringDoor.isExit ? "The door closes behind you" : `Entering Room ${enteringDoor.number}`}
             </p>
             <h2
               className="text-4xl font-semibold uppercase sm:text-5xl"

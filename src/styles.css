@@ -1198,6 +1198,21 @@ body {
   transform: scale(1.05);
 }
 
+/* Look-behind control — turns the visitor around to face the wall behind them */
+.studio-hallway-arrow--look {
+  margin-top: 6px;
+  border-color: color-mix(in oklab, var(--studio-accent) 42%, var(--studio-border));
+}
+
+.studio-hallway-arrow--look.is-active {
+  background: var(--studio-accent);
+  color: var(--studio-accent-ink);
+  border-color: var(--studio-accent);
+  box-shadow:
+    0 0 0 3px color-mix(in oklab, var(--studio-accent) 22%, transparent),
+    0 8px 22px rgba(0, 0, 0, 0.28);
+}
+
 .studio-hallway-hint {
   position: absolute;
   right: clamp(16px, 2.4vw, 34px);
@@ -1258,9 +1273,90 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  position: relative;
+  /* The emblem is the anchor of the frame: roughly 3× its previous size. */
+  --logo-size: clamp(132px, 14.2vw, 204px);
+  --logo-mask: url("/icons/stay-aktiv-logo.png");
+  width: var(--logo-size);
+  height: var(--logo-size);
   filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.58))
     drop-shadow(0 12px 26px rgba(0, 0, 0, 0.42));
   transition: transform 180ms ease;
+}
+
+.studio-hallway-floating-logo > div,
+.studio-hallway-floating-logo img {
+  width: 100% !important;
+  height: 100% !important;
+}
+
+/*
+ * Instagram-story shimmer: a narrow specular band sweeps across the mark on a
+ * slow loop, with a soft bloom that trails it. The band is masked to the logo
+ * silhouette so the light only ever touches the emblem itself.
+ */
+.studio-hallway-floating-logo::after {
+  content: "";
+  position: absolute;
+  inset: -6%;
+  pointer-events: none;
+  border-radius: 50%;
+  background: linear-gradient(
+    115deg,
+    transparent 30%,
+    rgba(255, 255, 255, 0) 38%,
+    rgba(255, 255, 255, 0.92) 47%,
+    rgba(255, 246, 220, 0.75) 51%,
+    rgba(255, 255, 255, 0) 60%,
+    transparent 70%
+  );
+  background-size: 300% 300%;
+  background-position: 180% 0;
+  mix-blend-mode: screen;
+  -webkit-mask-image: var(--logo-mask, none);
+  mask-image: var(--logo-mask, none);
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  animation: studio-logo-shimmer 5.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  opacity: 0.9;
+}
+
+/* A second, wider bloom pass so the sweep reads as light, not as a stripe. */
+.studio-hallway-floating-logo::before {
+  content: "";
+  position: absolute;
+  inset: -18%;
+  pointer-events: none;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at 50% 50%,
+    rgba(255, 250, 235, 0.22) 0%,
+    rgba(255, 250, 235, 0.06) 42%,
+    transparent 68%
+  );
+  animation: studio-logo-bloom 5.2s ease-in-out infinite;
+}
+
+@keyframes studio-logo-shimmer {
+  0% {
+    background-position: 180% 0;
+  }
+  55%,
+  100% {
+    background-position: -80% 0;
+  }
+}
+
+@keyframes studio-logo-bloom {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  48% {
+    opacity: 0.85;
+  }
 }
 
 .light .studio-hallway-floating-logo {
@@ -1554,6 +1650,36 @@ body {
   color: var(--studio-ink);
   text-align: center;
   padding: 24px;
+  animation: studio-transition-in 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* The exit beat: the frame closes in as the door swings shut behind you. */
+.studio-hallway-transition.is-exit {
+  animation: studio-exit-close 900ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+@keyframes studio-transition-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes studio-exit-close {
+  0% {
+    opacity: 0;
+    clip-path: inset(0 0 0 0);
+  }
+  35% {
+    opacity: 1;
+    clip-path: inset(0 0 0 0);
+  }
+  100% {
+    opacity: 1;
+    clip-path: inset(0 46% 0 46%);
+  }
 }
 
 @media (max-width: 819px),
@@ -1561,6 +1687,12 @@ body {
   ((orientation: landscape) and (max-height: 500px)) {
   .studio-hallway-stage {
     --u: min(calc(100vw / 420), calc(100dvh / 844));
+  }
+
+  /* Mobile: the logo is the anchor of the frame, so it stays large. */
+  .studio-hallway-floating-logo {
+    transform: scale(0.92);
+    transform-origin: bottom left;
   }
 
   .studio-hallway-hint {
@@ -1574,6 +1706,11 @@ body {
     bottom: max(92px, calc(env(safe-area-inset-bottom) + 84px));
     transform: none;
     flex-direction: row;
+    gap: 8px;
+  }
+
+  .studio-hallway-arrow--look {
+    margin-top: 0;
   }
 
   .studio-hallway-bottom {
@@ -1601,6 +1738,18 @@ body {
     bottom: auto !important;
     width: auto;
     padding: 11px 13px;
+  }
+}
+
+/* Very short landscape phones: keep the HUD out of the gallery. */
+@media (orientation: landscape) and (max-height: 430px) {
+  .studio-hallway-arrows {
+    bottom: max(64px, calc(env(safe-area-inset-bottom) + 56px));
+  }
+
+  .studio-hallway-floating-logo {
+    transform: scale(0.72);
+    transform-origin: bottom left;
   }
 }
 

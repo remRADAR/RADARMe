@@ -248,7 +248,7 @@ function StudioAppFrame({ children }: { children: ReactNode }) {
             className="studio-hallway-floating-logo pointer-events-auto"
             data-testid="studio-floating-logo"
           >
-            <Logo size={68} animated />
+            <Logo size={204} animated />
           </Link>
 
           <div className="studio-hallway-mode-switch" role="tablist" aria-label="Studio view mode">
