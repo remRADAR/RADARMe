@@ -58,13 +58,13 @@ jobs:
       - name: Build production bundle
         run: npm run build
 
-      # The build is a Nitro `node-server` preset (see vite.config.ts and
-      # dist/nitro.json). Assert what it actually emits - not a Cloudflare
-      # Worker bundle, which this build does not produce.
+      # This app is server-rendered: TanStack Start renders HTML per request
+      # from dist/server/index.mjs, so there is no pre-rendered index.html.
+      # Assert what the Nitro `node-server` build actually emits.
       - name: Verify generated Nitro bundle
         run: |
           test -s dist/server/index.mjs
-          test -s dist/client/index.html
+          test -d dist/client/assets
           test -s dist/nitro.json
           node -e 'const fs = require("fs"); const n = JSON.parse(fs.readFileSync("dist/nitro.json", "utf8")); if (n.preset !== "node-server") { console.error("unexpected preset: " + n.preset); process.exit(1); } if (n.serverEntry !== "server/index.mjs") { console.error("unexpected serverEntry: " + n.serverEntry); process.exit(1); } if (n.publicDir !== "client") { console.error("unexpected publicDir: " + n.publicDir); process.exit(1); }'
 
@@ -72,7 +72,7 @@ jobs:
         run: npm run test:e2e
 
       - name: Package verified bundle
-        run: tar -czf worker-bundle.tar.gz -C dist client server nitro.json
+        run: tar -czf worker-bundle.tar.gz -C dist client server
 
       - name: Upload verified bundle
         uses: actions/upload-artifact@v4
@@ -123,7 +123,7 @@ jobs:
           mkdir -p dist
           tar -xzf bundle/worker-bundle.tar.gz -C dist
           test -s dist/server/index.mjs
-          test -s dist/client/index.html
+          test -d dist/client/assets
 
       # NOT YET WIRED. The build is a Nitro `node-server` preset and there is no
       # wrangler config in the repository, so this bundle cannot be deployed to
