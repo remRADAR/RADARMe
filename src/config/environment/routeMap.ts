@@ -90,13 +90,13 @@ export const ENVIRONMENT_ROUTES: RouteEntry[] = [
     path: "/distribution",
     label: "RADARMusic Distribution Services",
     roomId: "distribution",
-    exists: false,
-    status: "missing",
+    exists: true,
+    status: "foundation",
     access: "restricted",
     environment: true,
     responsibility:
       "Restricted professional studio: release operations, DSP delivery, RADARKit entrance.",
-    gap: "ROUTE DOES NOT EXIST. Phase 1 must create it and move the current /radarmusic distribution content here. Access must be enforced server-side, not by hiding UI.",
+    gap: "Route exists and renders the restricted studio. Access is gated in the interface only \u2014 server-side enforcement is still required before this room carries sensitive data.",
   },
   {
     path: "/motherland",

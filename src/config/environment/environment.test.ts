@@ -209,6 +209,22 @@ test("the distribution room has its own route, separate from radarmusic", () => 
   assert.equal(music!.access, "public");
 });
 
+test("the distribution route exists and renders the restricted studio", () => {
+  const dist = ENVIRONMENT_ROUTES.find((r) => r.roomId === "distribution");
+  assert.ok(dist, "distribution room must have an environment route");
+  assert.equal(dist!.exists, true, "/distribution must exist in the route tree");
+  assert.equal(dist!.access, "restricted");
+  assert.equal(dist!.environment, true, "the distribution room is a 3D environment room");
+  assert.ok(
+    routeFileExists("/distribution"),
+    "/distribution must resolve to src/routes/distribution.tsx",
+  );
+  assert.ok(
+    !missingRoutes().some((r) => r.path === "/distribution"),
+    "/distribution must no longer be a missing route",
+  );
+});
+
 test("restricted routes are declared and never public", () => {
   const restricted = restrictedRoutes();
   assert.ok(restricted.length >= 1, "at least the distribution room is restricted");

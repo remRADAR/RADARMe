@@ -168,4 +168,40 @@ test.describe("Music Studio Hallway & Unified Studio Frame", () => {
     expect(overflow.scrollW).toBeLessThanOrEqual(overflow.clientW);
     expect(overflow.scrollH).toBeLessThanOrEqual(overflow.clientH);
   });
+
+  test("resolves the /distribution route and gates the restricted studio", async ({ page }) => {
+    // Room 05 is restricted. Signed out, the route must resolve (not 404) and
+    // present the gate rather than the studio.
+    await page.goto("/distribution");
+    await expect(page.getByText(/Room 05 · Restricted/i)).toBeVisible({ timeout: 12_000 });
+    await expect(page.getByRole("link", { name: /^Sign in$/i })).toBeVisible();
+    await expect(page.getByText(/Ship your music everywhere/i)).toHaveCount(0);
+  });
+
+  test("renders the distribution studio when a session is present", async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem(
+        "radarme.session.v1",
+        JSON.stringify({
+          id: "e2e",
+          email: "e2e@radarme.test",
+          verified: true,
+          createdAt: Date.now(),
+          profile: {
+            displayName: "E2E",
+            username: "e2e",
+            role: "artist",
+            city: "Lagos",
+            genres: [],
+          },
+          onboardedAt: Date.now(),
+        }),
+      );
+    });
+    await page.goto("/distribution");
+    await expect(page.getByText(/Ship your music everywhere/i)).toBeVisible({ timeout: 12_000 });
+    await expect(page.getByText(/RADARKit/i).first()).toBeVisible();
+    // The restricted gate must be gone once signed in.
+    await expect(page.getByText(/Room 05 · Restricted/i)).toHaveCount(0);
+  });
 });
