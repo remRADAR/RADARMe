@@ -29,6 +29,9 @@ import {
  * `createServerFn` is the only route into `session.server.ts` and
  * `users.server.ts`, which is what keeps the secret and the password hashes out
  * of the client bundle.
+ *
+ * The account store is now async (D1 on Cloudflare Workers, SQLite on Node),
+ * so every store call below is awaited.
  */
 
 const COOKIE_OPTIONS = {
@@ -36,7 +39,7 @@ const COOKIE_OPTIONS = {
   sameSite: "lax" as const,
   path: "/",
   /** Secure everywhere except a plain-HTTP local dev server. */
-  secure: process.env.NODE_ENV === "production",
+  secure: import.meta.env?.PROD === true || process.env.NODE_ENV === "production",
 };
 
 export const getServerSession = createServerFn({ method: "GET" }).handler(
@@ -74,7 +77,7 @@ export const signInArtist = createServerFn({ method: "POST" })
     return { email, password };
   })
   .handler(async ({ data }): Promise<PublicSession> => {
-    const user = authenticate(data.email, data.password);
+    const user = await authenticate(data.email, data.password);
     if (!user) {
       throw new Error("That email or password is not correct.");
     }
@@ -114,7 +117,7 @@ export const registerArtist = createServerFn({ method: "POST" })
     return { email, password, displayName: displayName as string | undefined };
   })
   .handler(async ({ data }): Promise<PublicSession> => {
-    const result = createUser({
+    const result = await createUser({
       email: data.email,
       password: data.password,
       displayName: data.displayName,
@@ -155,7 +158,7 @@ export const emailIsRegistered = createServerFn({ method: "POST" })
     return { email };
   })
   .handler(async ({ data }): Promise<{ registered: boolean }> => {
-    return { registered: findUserByEmail(data.email) !== null };
+    return { registered: (await findUserByEmail(data.email)) !== null };
   });
 
 export const signOutServer = createServerFn({ method: "POST" }).handler(async (): Promise<void> => {
@@ -217,7 +220,7 @@ export const saveArtistProfile = createServerFn({ method: "POST" })
   })
   .handler(async ({ data }): Promise<PublicSession> => {
     const user = await requireUser();
-    const result = updateProfile(user.id, data);
+    const result = await updateProfile(user.id, data);
 
     if (!result.ok) {
       if (result.reason === "username-taken") throw new Error("That username is already taken.");
@@ -244,7 +247,7 @@ export const saveArtistProfile = createServerFn({ method: "POST" })
 export const verifyArtistEmail = createServerFn({ method: "POST" }).handler(
   async (): Promise<PublicSession> => {
     const user = await requireUser();
-    markEmailVerified(user.id);
+    await markEmailVerified(user.id);
     const token = getCookie(SESSION_COOKIE);
     return toPublicSession(await readSession(token));
   },
@@ -254,7 +257,7 @@ export const verifyArtistEmail = createServerFn({ method: "POST" }).handler(
 export const completeArtistOnboarding = createServerFn({ method: "POST" }).handler(
   async (): Promise<PublicSession> => {
     const user = await requireUser();
-    markOnboarded(user.id);
+    await markOnboarded(user.id);
     const token = getCookie(SESSION_COOKIE);
     return toPublicSession(await readSession(token));
   },

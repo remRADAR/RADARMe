@@ -66,13 +66,29 @@ let ephemeral = false;
  * mint valid sessions. Without one we generate a random per-process value,
  * which fails *closed* against forgery but means sessions do not survive a
  * restart or span instances. That trade-off is recorded in the route map.
+ *
+ * The secret is read from `process.env` and, on Cloudflare Workers, from the
+ * request environment Nitro exposes (a `wrangler secret put` value), so the
+ * same code works on both runtimes.
  */
+function configuredSecret(): string | undefined {
+  const fromProcess =
+    typeof process !== "undefined" ? process.env?.RADARME_SESSION_SECRET?.trim() : undefined;
+  if (fromProcess) return fromProcess;
+
+  const env = (globalThis as { __env__?: Record<string, unknown> }).__env__;
+  const fromBinding = env?.RADARME_SESSION_SECRET;
+  if (typeof fromBinding === "string" && fromBinding.trim().length > 0) {
+    return fromBinding.trim();
+  }
+
+  return undefined;
+}
+
 export function sessionSecret(): string {
   if (cachedSecret) return cachedSecret;
 
-  const configured =
-    typeof process !== "undefined" ? process.env?.RADARME_SESSION_SECRET?.trim() : undefined;
-
+  const configured = configuredSecret();
   if (configured && configured.length >= 32) {
     cachedSecret = configured;
     return cachedSecret;
@@ -118,7 +134,7 @@ export async function readSession(
   const session = await verifySession(token, sessionSecret());
   if (!session) return null;
 
-  const user = findUserById(session.sub);
+  const user = await findUserById(session.sub);
   if (!user) return null;
 
   return { session, user };

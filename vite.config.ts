@@ -4,13 +4,23 @@ import { nitro } from "nitro/vite";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
   base: "/",
   plugins: [
     tailwindcss(),
     tanstackStart({ server: { entry: "server" } }),
     nitro({
-      preset: "node-server",
+      // Dev stays on the node-server preset: local dev, the contract tests and
+      // the Playwright suite all run on Node with the better-sqlite3 store.
+      // Production builds target Cloudflare Workers via cloudflare-module,
+      // which emits a worker plus a generated wrangler config that merges the
+      // root wrangler.json (D1 binding, compatibility flags). The deploy job
+      // in .github/workflows/build-deploy.yml wires it up.
+      preset: command === "build" ? "cloudflare-module" : "node-server",
+      // Generate dist/server/wrangler.json + .wrangler/deploy/config.json at
+      // build time (merging the root wrangler.json), with native Node.js
+      // compatibility for the worker (node:crypto scrypt, process.env).
+      cloudflare: { deployConfig: true, nodeCompat: true },
       output: { dir: "dist", serverDir: "dist/server", publicDir: "dist/client" },
     }),
     react(),
@@ -47,4 +57,4 @@ export default defineConfig({
     port: 3000,
     allowedHosts: true,
   },
-});
+}));
