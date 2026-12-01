@@ -19,9 +19,13 @@ test.describe("Music Studio Hallway & Unified Studio Frame", () => {
     await expect(page.getByTestId("studio-floating-logo")).toBeVisible();
     const logoImg = page.getByAltText("STAY AKTIV");
     await expect(logoImg).toBeVisible();
-    await expect(logoImg).toHaveAttribute("src", "/icons/stay-aktiv-logo.png");
+    // WS-1: the mark is the animated brand asset, served as a <picture> with
+    // an animated WebP source and the app icon as the <img> fallback.
+    await expect(logoImg).toHaveAttribute("src", "/media/brand/app-icon-512.png");
     await expect(page.getByTestId("studio-menu-toggle")).toBeVisible();
-    await expect(page.getByTestId("call-matrix-button")).toBeVisible();
+    // WS-1 replaced the RADARMatrix call-matrix button with the Mochi
+    // companion, which lives in the top-left frame overlay.
+    await expect(page.getByRole("button", { name: /Mochi, the RADARMe assistant/i })).toBeVisible();
     await expect(page.locator(".app-footer-wrapper")).toHaveCount(0);
 
     const bounds = await page.locator(".studio-hallway-stage").evaluate((el) => {
@@ -52,7 +56,7 @@ test.describe("Music Studio Hallway & Unified Studio Frame", () => {
     );
   });
 
-  test("displays the 4 Door Tags in Map view, supports two-step reveal into RADARMusic Distribution Services, and preserves unified Studio Frame on opened rooms", async ({
+  test("displays the registry doorways in Map view, supports two-step reveal into RADARMusic Distribution Services, and preserves unified Studio Frame on opened rooms", async ({
     page,
   }) => {
     await enterHallway(page);
@@ -60,19 +64,21 @@ test.describe("Music Studio Hallway & Unified Studio Frame", () => {
     await page.getByTestId("hallway-map-tab").click();
     const mapDialog = page.getByRole("dialog", { name: /Studio Hallway Floorplan/i });
     await expect(mapDialog).toBeVisible();
-    await expect(mapDialog).toContainText("RADARMusic Distribution Services");
-    await expect(mapDialog).toContainText("RADARStore and Hub");
-    await expect(mapDialog).toContainText("The MotherLand Hall");
+    // WS-1: the map is projected from the environment registry, so the doors
+    // are the registry rooms and wings rather than four hardcoded tags.
+    await expect(mapDialog).toContainText("RADARMusic");
+    await expect(mapDialog).toContainText("Store & Hub");
+    await expect(mapDialog).toContainText("MotherLand");
     await expect(mapDialog).toContainText("The RADAR");
 
-    // Walk to Door 01 from Map -> Door Reveal -> Enter Room
+    // Walk to the first doorway from Map -> Door Reveal -> Enter Room.
+    // Door 01 is RADARMusic (registry order); the distribution room is a
+    // separate door further along the ring.
     await page.getByRole("button", { name: "Walk to Door" }).first().click();
     await expect(page.getByTestId("door-reveal-panel")).toBeVisible();
-    await expect(page.getByTestId("door-reveal-panel")).toContainText(
-      "RADARMusic Distribution Services",
-    );
+    await expect(page.getByTestId("door-reveal-panel")).toContainText("RADARMusic");
 
-    await page.getByRole("button", { name: /Enter RADARMusic Distribution Services/i }).click();
+    await page.getByRole("button", { name: /Enter RADARMusic/i }).click();
     await expect(page).toHaveURL(/\/radarmusic/, { timeout: 12_000 });
     await expect(page.locator(".radar-visual-stage")).toBeVisible({ timeout: 12_000 });
 
@@ -90,21 +96,31 @@ test.describe("Music Studio Hallway & Unified Studio Frame", () => {
     await page.goto("/motherland");
     const roseSpan = page.locator(".motherland-scope .text-rose").first();
     await expect(roseSpan).toBeVisible({ timeout: 12_000 });
-    const rgb = await roseSpan.evaluate((el) => getComputedStyle(el).color);
-    const match = rgb.match(/\d+(\.\d+)?/g);
-    expect(match).not.toBeNull();
-    if (match) {
-      const [r, g, b] = match.map(Number);
-      // Green channel must exceed red & blue channels (green, not pink)
-      expect(g).toBeGreaterThan(r);
-      expect(g).toBeGreaterThan(b);
+    // The scope sets --rose to an oklch() green, so getComputedStyle returns
+    // oklch(...) rather than rgb(...). Read the resolved colour and assert on
+    // the hue instead of parsing channels that are no longer rgb.
+    const color = await roseSpan.evaluate((el) => getComputedStyle(el).color);
+    const oklch = color.match(/oklch\(\s*([\d.]+)\s+([\d.]+)\s+([\d.]+)/i);
+    if (oklch) {
+      const hue = Number(oklch[3]);
+      // Green sits around 150deg in oklch; pink/magenta sits near 0-20 or 330+.
+      expect(hue).toBeGreaterThan(100);
+      expect(hue).toBeLessThan(200);
+    } else {
+      const rgb = color.match(/\d+(\.\d+)?/g);
+      expect(rgb).not.toBeNull();
+      if (rgb) {
+        const [r, g, b] = rgb.map(Number);
+        expect(g).toBeGreaterThan(r);
+        expect(g).toBeGreaterThan(b);
+      }
     }
   });
 
-  test("opens the 2-door hallways for RADARStore and Hub and The RADAR", async ({ page }) => {
+  test("opens the 2-door hallways for Store & Hub and The RADAR", async ({ page }) => {
     await enterHallway(page);
 
-    // Open RADARStore and Hub -> 2 doors (Store, Submissions)
+    // Open Store & Hub -> 2 doors (RADARStore, RADAR Hub)
     await page.getByTestId("hallway-map-tab").click();
     await page
       .getByRole("button", { name: /Open Hallway/i })
@@ -112,30 +128,31 @@ test.describe("Music Studio Hallway & Unified Studio Frame", () => {
       .click();
     const wingDialog = page.getByTestId("twin-door-hallway");
     await expect(wingDialog).toBeVisible();
-    await expect(wingDialog).toContainText("Store");
-    await expect(wingDialog).toContainText("Submissions");
+    await expect(wingDialog).toContainText("RADARStore");
+    await expect(wingDialog).toContainText("RADAR Hub");
 
-    // Open The RADAR -> 2 doors (On The RADAR -> www.radarcharts.net, The RADARRoom)
+    // Open The RADAR -> 2 doors (On The RADAR -> radarcharts.net, The RADARRoom)
     await page.getByTestId("hallway-map-tab").click();
     await page
       .getByRole("button", { name: /Open Hallway/i })
       .nth(1)
       .click();
     await expect(wingDialog).toBeVisible();
-    await expect(wingDialog.locator('a[href="https://www.radarcharts.net"]')).toBeVisible();
+    await expect(wingDialog.locator('a[href="https://radarcharts.net/ontheradar"]')).toBeVisible();
     await expect(wingDialog).toContainText("The RADARRoom");
   });
 
-  test("calls The Matrix companion bot onto the screen and lets it float away", async ({
-    page,
-  }) => {
+  test("opens the Mochi companion chat and closes it again", async ({ page }) => {
     await enterHallway(page);
 
-    await page.getByTestId("call-matrix-button").click();
-    await expect(page.getByRole("region", { name: /Matrix AI Companion/i })).toBeVisible();
+    // WS-1: Mochi replaces the RADARMatrix call-matrix integration. Tapping
+    // the figure opens a chat panel; closing it returns to the hallway.
+    await page.getByRole("button", { name: /Mochi, the RADARMe assistant/i }).click();
+    const panel = page.getByRole("dialog", { name: /Chat with Mochi/i });
+    await expect(panel).toBeVisible();
 
-    await page.getByRole("button", { name: /Dismiss Matrix Companion/i }).click();
-    await expect(page.getByRole("region", { name: /Matrix AI Companion/i })).toBeHidden();
+    await panel.getByRole("button", { name: /Close chat/i }).click();
+    await expect(panel).toBeHidden();
   });
 
   test("fits cleanly inside mobile portrait viewport", async ({ page }) => {
