@@ -56,7 +56,8 @@ function StudioAppFrame({ children }: { children: ReactNode }) {
   const [audioSnap, setAudioSnap] = useState<StudioAudioSnapshot>(() => studioAudio.getSnapshot());
 
   const isHallwayHome = pathname === "/";
-  const isFullBleedRoute = isHallwayHome || pathname === "/radarmusic";
+  const isFullBleedRoute =
+    isHallwayHome || pathname === "/radarmusic" || pathname === "/media";
   const isDaylight = theme === "light";
 
   useEffect(() => {

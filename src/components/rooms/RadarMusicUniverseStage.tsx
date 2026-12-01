@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
-import { ArrowUpRight, Compass, Radio } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { ROOMS } from "@/config/environment";
 import {
@@ -299,7 +299,7 @@ function RadarMusicUniverseCanvas() {
         _projVec.copy(worldPos).project(camera);
         const screen = ndcToSafeScreen(_projVec.x, _projVec.y, _projVec.z, vw, vh);
         // Align the pinpoint star core (12px from top) directly with the 3D star coordinates
-        el.style.transform = `translate3d(${screen.xPx.toFixed(1)}px, ${screen.yPx.toFixed(1)}px, 0) translate(-50%, -12px)`;
+        el.style.transform = `translate3d(${screen.xPx.toFixed(1)}px, ${screen.yPx.toFixed(1)}px, 0) translate(-50%, -50%)`;
         el.style.opacity = screen.visible ? "1" : "0";
         el.style.pointerEvents = screen.visible ? "auto" : "none";
 
@@ -524,69 +524,39 @@ function RadarMusicUniverseCanvas() {
                 onFocus={() => handleSelectStar(star.id)}
                 aria-label={`${star.label} — ${star.subtitle}`}
                 data-testid={`galaxy-star-${star.id}`}
-                className="group flex flex-col items-center gap-2 text-center transition-transform duration-200 hover:scale-105 focus-visible:scale-105"
+                className="group grid h-6 w-6 place-items-center rounded-full transition-transform duration-200 hover:scale-110 focus-visible:scale-110"
               >
-                {/* Minimal optical pinpoint crosshair locked onto the 3D star */}
-                <span className="relative grid h-6 w-6 place-items-center">
-                  <span
-                    className={`rounded-full transition-all ${
-                      isActive
-                        ? "h-2.5 w-2.5 bg-white shadow-[0_0_16px_4px_rgba(191,219,254,0.85)]"
-                        : "h-1.5 w-1.5 bg-white/95 shadow-[0_0_10px_2px_rgba(255,255,255,0.55)]"
-                    }`}
-                  />
-                </span>
+                {/* Tiny optical pinpoint locked onto the 3D star — no buttons, no labels */}
                 <span
-                  className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium tracking-wide whitespace-nowrap transition-colors ${
+                  className={`rounded-full transition-all ${
                     isActive
-                      ? "border-sky-200/55 bg-[#050a16]/94 text-white shadow-lg"
-                      : "border-white/15 bg-[#040710]/85 text-white/85 group-hover:border-sky-200/45 group-hover:text-white"
+                      ? "h-2 w-2 bg-white opacity-100 shadow-[0_0_14px_4px_rgba(191,219,254,0.85)]"
+                      : "h-1.5 w-1.5 bg-white/90 opacity-70 shadow-[0_0_8px_2px_rgba(255,255,255,0.4)] group-hover:opacity-100"
                   }`}
-                >
-                  <span>{star.label}</span>
-                  <ArrowUpRight size={11} className="text-sky-200" aria-hidden />
-                </span>
+                />
               </a>
             </div>
           );
         })}
       </div>
 
-      {/* Bottom Celestial Console (safely above STAY AKTIV on mobile, centered between bottom corners on desktop) */}
-      <div className="pointer-events-none fixed inset-x-0 bottom-[164px] z-10 flex justify-center px-4 sm:bottom-6">
-        <div className="pointer-events-auto flex w-full max-w-[calc(100vw-32px)] items-center justify-between gap-3 rounded-2xl border border-white/15 bg-[#050914]/92 px-3.5 py-2.5 shadow-2xl sm:max-w-[min(520px,calc(100vw-380px))]">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <img
-              src="/media/radarmusic/radar-moon-ticker.png"
-              alt="RADARMusic lunar ticker emblem"
-              className="h-9 w-9 shrink-0 rounded-full border border-white/20 object-cover"
-              decoding="sync"
-              loading="eager"
-            />
-            <div className="min-w-0">
-              <p className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.2em] text-sky-200/80">
-                <Radio size={10} aria-hidden />
-                {activeStar.tag}
-              </p>
-              <p className="truncate text-xs font-medium text-white sm:text-sm">
-                {activeStar.label}
-                <span className="hidden text-white/60 md:inline"> · {activeStar.subtitle}</span>
-              </p>
-            </div>
-          </div>
-
-          <a
-            href={activeStar.href}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-xl bg-white px-3.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-950 transition hover:bg-sky-100"
-          >
-            <Compass size={13} aria-hidden />
-            Open
-            <ArrowUpRight size={13} aria-hidden />
-          </a>
-        </div>
-      </div>
+      {/* Tiny photo navigation emblem — the only control left on the universe, kept small */}
+      <a
+        href={activeStar.href}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label={`Open ${activeStar.label} — ${activeStar.subtitle}`}
+        data-testid="radarmusic-universe-emblem"
+        className="pointer-events-auto fixed bottom-[148px] left-3 z-10 sm:bottom-5 sm:left-5"
+      >
+        <img
+          src="/media/radarmusic/radar-moon-ticker.png"
+          alt=""
+          className="h-7 w-7 rounded-full border border-white/15 object-cover opacity-80 transition hover:opacity-100 sm:h-8 sm:w-8"
+          decoding="sync"
+          loading="eager"
+        />
+      </a>
     </section>
   );
 }

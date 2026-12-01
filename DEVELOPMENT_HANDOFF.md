@@ -6,6 +6,13 @@ RADARMe is a React 19 / TanStack Start prototype with deterministic mock service
 
 The main application root now begins with the bundled Framer-derived RADARCharts opening layer before revealing the dashboard.
 
+## GL Room Pass (Universe + RADARRoom)
+
+- The RADARMusic Parallel Universe is now buttonless on screen: the bottom celestial console and its Open button were removed, star waypoints render as tiny pinpoint dots locked to the WebGL star coordinates, and the lunar photo emblem remains as the only navigation, resized small.
+- The RADARRoom (`/media`) no longer embeds the old-page SVG lounge diorama with its wooden furniture and hotspot buttons. A new Three.js stage (`src/components/rooms/RadarRoomGLStage.tsx`) renders the room as a full-bleed WebGL interior: an entry camera glide steps in through the door and the door swings shut behind the visitor, drag-look keeps the room as the view, and the five original elements are rebuilt as interactive 3D props (CRT TV with live static, STAY AKTIV vinyl, chrome boombox, rotary telephone wired to Mochi, framed portrait). No instructional HUD text or buttons appear on entry.
+- `/media` is now a full-bleed route in the app shell and its route file renders only the GL room. The only iframe in the repository (AIBot music engine) is not mounted on any route.
+- Not yet verified in this session: `npm run build`, `npx tsc --noEmit`, and browser QA. Run `npm run verify` before the next deploy.
+
 ## Recently Completed
 
 - Replaced the legacy three-destination footer with a floating glass navigation system.
