@@ -31,12 +31,15 @@ export function createSkyTexture(tod: TimeOfDay, maxAnisotropy: number): THREE.C
   const g = skyGradient(tod);
   const d = tod.daylight;
 
-  // Sky gradient.
+  // Sky gradient. The horizon sits at 0.62 of the image; everything below it
+  // is ground, and it must stay dark — a bright "ground" stop showed as a
+  // white band between the floor edge and the skyline.
   const sky = ctx.createLinearGradient(0, 0, 0, h);
   sky.addColorStop(0, g.top);
-  sky.addColorStop(0.42, g.mid);
-  sky.addColorStop(0.72, g.horizon);
-  sky.addColorStop(1, g.ground);
+  sky.addColorStop(0.3, g.mid);
+  sky.addColorStop(0.62, g.horizon);
+  sky.addColorStop(0.64, g.ground);
+  sky.addColorStop(1, "#0a0c12");
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, w, h);
 

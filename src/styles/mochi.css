@@ -1,0 +1,373 @@
+/**
+ * RADARMe — Mochi Companion styles
+ * ================================
+ *
+ * Top-left of the frame overlay. Icon-sized at rest, a little larger on
+ * hover/focus/touch, with a chat panel that grows out of it.
+ *
+ * Everything is transform/opacity driven so the figure never costs layout.
+ */
+
+.mochi-root {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  z-index: 40;
+  pointer-events: auto;
+  /* The figure's own box; the panel is absolutely positioned beside it. */
+  --mochi-size: 56px;
+  --mochi-size-active: 76px;
+}
+
+/* ---------------------------------------------------------------- */
+/* The figure                                                        */
+/* ---------------------------------------------------------------- */
+
+.mochi-figure {
+  position: relative;
+  flex: 0 0 auto;
+  width: var(--mochi-size);
+  height: var(--mochi-size);
+  padding: 0;
+  border: 0;
+  border-radius: 18px;
+  background: transparent;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    width 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: width, height, transform;
+}
+
+.mochi-figure:hover,
+.mochi-figure:focus-visible,
+.mochi-root.is-open .mochi-figure {
+  width: var(--mochi-size-active);
+  height: var(--mochi-size-active);
+}
+
+.mochi-figure:active {
+  transform: scale(0.96);
+}
+
+.mochi-figure:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.7);
+  outline-offset: 3px;
+}
+
+/* Soft light behind the figure — reads as a lit object, not a sticker. */
+.mochi-figure__glow {
+  position: absolute;
+  inset: -18%;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at 50% 45%,
+    rgba(255, 255, 255, 0.22),
+    rgba(255, 255, 255, 0.06) 45%,
+    transparent 70%
+  );
+  opacity: 0.7;
+  transition: opacity 320ms ease;
+  pointer-events: none;
+}
+
+.mochi-figure:hover .mochi-figure__glow,
+.mochi-root.is-open .mochi-figure__glow {
+  opacity: 1;
+}
+
+/* A thin ring that brightens when Mochi is engaged. */
+.mochi-figure__ring {
+  position: absolute;
+  inset: -4px;
+  border-radius: 22px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  opacity: 0;
+  transform: scale(0.94);
+  transition:
+    opacity 320ms ease,
+    transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.mochi-figure:hover .mochi-figure__ring,
+.mochi-figure:focus-visible .mochi-figure__ring,
+.mochi-root.is-open .mochi-figure__ring {
+  opacity: 1;
+  transform: scale(1);
+}
+
+/* The canvas the Framer component draws into. The component reserves extra
+   height for the hat and pompom (its own EXT_OUTFIT), so the box is slightly
+   taller than wide — a square box clips the beanie. */
+.mochi-figure__canvas {
+  position: absolute;
+  inset: -8% 0 -14% 0;
+  display: block;
+  border-radius: 18px;
+  overflow: visible;
+  background: transparent;
+}
+
+.mochi-figure__canvas > * {
+  width: 100% !important;
+  height: 100% !important;
+  display: block;
+}
+
+/* A smile beat when tapped. */
+.mochi-root.is-smiling .mochi-figure__canvas {
+  animation: mochi-smile 900ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes mochi-smile {
+  0% { transform: scale(1) rotate(0deg); }
+  30% { transform: scale(1.08) rotate(-3deg); }
+  60% { transform: scale(1.04) rotate(2deg); }
+  100% { transform: scale(1) rotate(0deg); }
+}
+
+/* ---------------------------------------------------------------- */
+/* The chat panel                                                    */
+/* ---------------------------------------------------------------- */
+
+.mochi-panel {
+  position: absolute;
+  top: 0;
+  left: calc(var(--mochi-size-active) + 14px);
+  width: min(340px, calc(100vw - 96px));
+  max-height: min(460px, calc(100vh - 120px));
+  display: flex;
+  flex-direction: column;
+  border-radius: 20px;
+  overflow: hidden;
+  background: linear-gradient(
+    160deg,
+    rgba(18, 22, 28, 0.92),
+    rgba(10, 13, 17, 0.96)
+  );
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow:
+    0 24px 60px rgba(0, 0, 0, 0.55),
+    0 2px 0 rgba(255, 255, 255, 0.06) inset;
+  backdrop-filter: blur(18px) saturate(1.2);
+  -webkit-backdrop-filter: blur(18px) saturate(1.2);
+  transform-origin: top left;
+  animation: mochi-panel-in 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes mochi-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.mochi-panel__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 14px 12px 16px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.mochi-panel__id {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.mochi-panel__id strong {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: rgba(255, 255, 255, 0.94);
+}
+
+.mochi-panel__sub {
+  display: block;
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.42);
+  margin-top: 2px;
+}
+
+.mochi-panel__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #4ade80;
+  box-shadow: 0 0 10px rgba(74, 222, 128, 0.8);
+  flex: 0 0 auto;
+  animation: mochi-pulse 2.4s ease-in-out infinite;
+}
+
+@keyframes mochi-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+
+.mochi-panel__close {
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(255, 255, 255, 0.6);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 160ms ease, color 160ms ease;
+}
+
+.mochi-panel__close:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+}
+
+.mochi-panel__log {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 14px 14px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+}
+
+.mochi-panel__log::-webkit-scrollbar {
+  width: 6px;
+}
+
+.mochi-panel__log::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.16);
+  border-radius: 3px;
+}
+
+.mochi-msg {
+  max-width: 86%;
+  padding: 9px 12px;
+  border-radius: 14px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  animation: mochi-msg-in 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes mochi-msg-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.mochi-msg--mochi {
+  align-self: flex-start;
+  background: rgba(255, 255, 255, 0.07);
+  color: rgba(255, 255, 255, 0.88);
+  border-bottom-left-radius: 5px;
+}
+
+.mochi-msg--you {
+  align-self: flex-end;
+  background: rgba(120, 170, 255, 0.18);
+  color: rgba(255, 255, 255, 0.95);
+  border-bottom-right-radius: 5px;
+}
+
+.mochi-panel__compose {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.mochi-panel__compose input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.05);
+  color: #fff;
+  font-size: 12.5px;
+  outline: none;
+  transition: border-color 160ms ease, background 160ms ease;
+}
+
+.mochi-panel__compose input::placeholder {
+  color: rgba(255, 255, 255, 0.34);
+}
+
+.mochi-panel__compose input:focus {
+  border-color: rgba(120, 170, 255, 0.5);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.mochi-panel__compose button {
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  border: 0;
+  background: rgba(120, 170, 255, 0.9);
+  color: #0a0d11;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: opacity 160ms ease, transform 160ms ease;
+}
+
+.mochi-panel__compose button:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.mochi-panel__compose button:not(:disabled):hover {
+  transform: translateY(-1px);
+}
+
+/* ---------------------------------------------------------------- */
+/* Mobile                                                            */
+/* ---------------------------------------------------------------- */
+
+@media (max-width: 819px), ((orientation: portrait) and (max-width: 1100px)) {
+  .mochi-root {
+    --mochi-size: 46px;
+    --mochi-size-active: 60px;
+  }
+
+  .mochi-panel {
+    /* On a phone the panel drops below the figure and spans the width. */
+    position: fixed;
+    top: 76px;
+    left: 12px;
+    right: 12px;
+    width: auto;
+    max-height: min(58vh, 420px);
+    transform-origin: top left;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mochi-figure,
+  .mochi-figure__glow,
+  .mochi-figure__ring,
+  .mochi-panel,
+  .mochi-msg {
+    transition: none !important;
+    animation: none !important;
+  }
+}

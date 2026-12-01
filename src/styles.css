@@ -1,6 +1,7 @@
 @import "tailwindcss" source(none);
 @source "../src";
 @import "tw-animate-css";
+@import "./styles/mochi.css";
 @custom-variant dark (&:is(.dark *));
 
 @font-face {
@@ -1064,7 +1065,14 @@ body {
   pointer-events: auto;
 }
 
-/* Top bar: left corner intentionally clear; expandable menu on top-right */
+/* Top bar: Mochi owns the top-left; expandable menu on top-right */
+.studio-hallway-mochi-slot {
+  position: absolute;
+  top: max(14px, env(safe-area-inset-top));
+  left: clamp(16px, 2.4vw, 34px);
+  z-index: 2;
+}
+
 .studio-hallway-topbar {
   position: absolute;
   top: max(14px, env(safe-area-inset-top));

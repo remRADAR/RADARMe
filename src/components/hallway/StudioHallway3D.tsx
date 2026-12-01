@@ -236,11 +236,13 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
 
       const floorMat = track(
         new THREE.MeshPhysicalMaterial({
-          color: isDark() ? 0x2a2119 : 0xd8c6ae,
-          roughness: 0.34,
-          metalness: 0.06,
-          clearcoat: 0.5,
-          clearcoatRoughness: 0.22,
+          // A gallery floor, not a lightbox: the old 0xd8c6ae with clearcoat
+          // under a 2.1-intensity sun clipped to pure white.
+          color: isDark() ? 0x241d17 : 0x9c8a72,
+          roughness: 0.42,
+          metalness: 0.04,
+          clearcoat: 0.35,
+          clearcoatRoughness: 0.3,
         }),
       );
 
@@ -436,9 +438,12 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
           fog: false,
         }),
       );
-      const skyGeo = track(new THREE.CylinderGeometry(46, 46, 34, 96, 1, true));
+      const skyGeo = track(new THREE.CylinderGeometry(46, 46, 60, 128, 1, true));
       const skyMesh = new THREE.Mesh(skyGeo, skyMat);
-      skyMesh.position.y = 6;
+      // The painted horizon sits at v≈0.38 from the bottom of the texture, so
+      // the cylinder centre must be 0.12 × height above eye level for the
+      // skyline to land on the floor line.
+      skyMesh.position.y = 1.6 + 0.12 * 60;
       scene.add(skyMesh);
 
       const birdMat = track(
@@ -665,9 +670,35 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
         let tex = texCache.get(frame.imageUrl);
         if (!tex) {
           tex = track(
-            texLoader.load(frame.imageUrl, () => {
-              requestRender();
-            }),
+            texLoader.load(
+              frame.imageUrl,
+              (loaded) => {
+                // Cover-fit: crop the image to the frame's aspect instead of
+                // stretching it. The hero series is 9:16 portrait; the frames
+                // are taller than wide but not that tall, so without this the
+                // art is visibly squashed.
+                const img = loaded.image as { width?: number; height?: number } | undefined;
+                const iw = img?.width ?? 0;
+                const ih = img?.height ?? 0;
+                if (iw > 0 && ih > 0) {
+                  const frameAspect = (HALLWAY_FRAME_W - 0.12) / (HALLWAY_FRAME_H - 0.12);
+                  const imgAspect = iw / ih;
+                  if (imgAspect > frameAspect) {
+                    // Image is wider: crop the sides.
+                    const scale = frameAspect / imgAspect;
+                    loaded.repeat.set(scale, 1);
+                    loaded.offset.set((1 - scale) / 2, 0);
+                  } else {
+                    // Image is taller: crop top and bottom.
+                    const scale = imgAspect / frameAspect;
+                    loaded.repeat.set(1, scale);
+                    loaded.offset.set(0, (1 - scale) / 2);
+                  }
+                  loaded.needsUpdate = true;
+                }
+                requestRender();
+              },
+            ),
           );
           tex.colorSpace = THREE.SRGBColorSpace;
           tex.anisotropy = maxAniso;
@@ -676,7 +707,9 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
         artMat.map = tex;
 
         const art = new THREE.Mesh(artGeo, artMat);
-        art.position.set(0, HALLWAY_FRAME_Y, 0.09);
+        // 0.02 clear of the mat board: at 0.005 the two planes z-fight and the
+        // frame edges break up into jagged white slivers.
+        art.position.set(0, HALLWAY_FRAME_Y, 0.105);
         art.userData.anchorId = frame.id;
         group.add(art);
         interactables.push(art);
@@ -807,11 +840,13 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
         const d = t.daylight;
         const w = t.warmth;
 
-        hemi.intensity = 0.28 + d * 1.05;
+        hemi.intensity = 0.22 + d * 0.62;
         hemi.color.setHex(d > 0.5 ? 0xffffff : 0x2a3a5c);
         hemi.groundColor.setHex(d > 0.5 ? 0x8a7a66 : 0x14120f);
 
-        sun.intensity = 0.15 + d * 2.1;
+        // The sun used to reach 2.25 and, with a 1.14 exposure, clipped the
+        // floor and the mat boards to flat white. Keep the highlight headroom.
+        sun.intensity = 0.12 + d * 1.15;
         sun.color.setHex(w > 0.4 ? 0xffd9a8 : d > 0.5 ? 0xfff6e8 : 0x9ec5ff);
         const el = Math.max(0.08, Math.sin(t.sunElevation));
         sun.position.set(
@@ -828,7 +863,7 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
         }
 
         coveMat.emissiveIntensity = 0.25 + (1 - d) * 1.0;
-        renderer.toneMappingExposure = 0.92 + d * 0.22;
+        renderer.toneMappingExposure = 0.86 + d * 0.1;
 
         const next = createSkyTexture(t, maxAniso);
         skyMat.map?.dispose();
