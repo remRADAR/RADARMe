@@ -245,7 +245,7 @@ function StudioAppFrame({ children }: { children: ReactNode }) {
                   modern. The GIF is the fallback for older engines. */}
               <source srcSet="/media/brand/stay-aktiv-mark.webp" type="image/webp" />
               <img
-                src="/media/brand/stay-aktiv-mark.gif"
+                src="/media/brand/stay-aktiv-mark-poster.png"
                 alt="STAY AKTIV"
                 width={384}
                 height={384}
