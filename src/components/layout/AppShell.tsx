@@ -13,7 +13,6 @@ import {
   UserRound,
   X,
 } from "lucide-react";
-import { Logo } from "@/components/brand/Logo";
 import { MochiCompanion } from "@/components/mochi/MochiCompanion";
 import { StudioFloorplanMap } from "@/components/hallway/StudioFloorplanMap";
 import { TwinDoorHallway } from "@/components/hallway/TwinDoorHallway";
@@ -241,7 +240,20 @@ function StudioAppFrame({ children }: { children: ReactNode }) {
             className="studio-hallway-floating-logo pointer-events-auto"
             data-testid="studio-floating-logo"
           >
-            <Logo size={204} animated />
+            <picture className="studio-hallway-mark">
+              {/* Animated WebP first: real alpha, ~1.9 MB, plays everywhere
+                  modern. The GIF is the fallback for older engines. */}
+              <source srcSet="/media/brand/stay-aktiv-mark.webp" type="image/webp" />
+              <img
+                src="/media/brand/stay-aktiv-mark.gif"
+                alt="STAY AKTIV"
+                width={384}
+                height={384}
+                decoding="async"
+                loading="eager"
+                draggable={false}
+              />
+            </picture>
           </Link>
 
           <div className="studio-hallway-mode-switch" role="tablist" aria-label="Studio view mode">

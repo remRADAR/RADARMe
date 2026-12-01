@@ -1284,12 +1284,38 @@ body {
   position: relative;
   /* The emblem is the anchor of the frame: roughly 3× its previous size. */
   --logo-size: clamp(132px, 14.2vw, 204px);
-  --logo-mask: url("/icons/stay-aktiv-logo.png");
   width: var(--logo-size);
   height: var(--logo-size);
-  filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.58))
-    drop-shadow(0 12px 26px rgba(0, 0, 0, 0.42));
+  /* A top shadow only: the mark should sit on the floor, not glow all round. */
+  filter: drop-shadow(0 -2px 6px rgba(0, 0, 0, 0.35))
+    drop-shadow(0 10px 22px rgba(0, 0, 0, 0.5));
   transition: transform 180ms ease;
+}
+
+/*
+ * The animated STAY AKTIV mark. It fills its box, plays on its own, and is
+ * rendered with crisp edges: no CSS blur, no scaling filter, and
+ * `image-rendering: auto` so the browser uses its best resampler.
+ */
+.studio-hallway-mark {
+  display: block;
+  width: 100%;
+  height: 100%;
+  line-height: 0;
+}
+
+.studio-hallway-mark img {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: contain;
+  object-position: center bottom;
+  image-rendering: auto;
+  -webkit-user-drag: none;
+  user-select: none;
+  /* The source frames are already sharpened; a hairline contrast lift keeps
+     the chrome edges from softening against the dark hallway. */
+  filter: contrast(1.04) saturate(1.02);
 }
 
 .studio-hallway-floating-logo > div,
