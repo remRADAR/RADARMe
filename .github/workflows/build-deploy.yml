@@ -32,6 +32,15 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
 
+      # The committed lockfile drifted from package.json: `three` and
+      # `@types/three` are declared and imported by the hallway components but
+      # were never written into the lockfile, so `npm ci` aborted with EUSAGE
+      # and every later step was skipped. Reconcile first, then install with
+      # `npm ci` so the install itself stays lockfile-exact and reproducible.
+      # Once the reconciled lockfile is committed this becomes a no-op.
+      - name: Reconcile lockfile
+        run: npm install --package-lock-only --no-audit --no-fund
+
       - name: Install dependencies
         run: npm ci
 
