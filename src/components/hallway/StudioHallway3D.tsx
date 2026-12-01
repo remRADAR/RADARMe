@@ -75,17 +75,35 @@ interface StudioHallway3DProps {
   onReady: () => void;
 }
 
+let softwareGlProbe: boolean | null = null;
+
 function detectSoftwareWebGL(): boolean {
   if (typeof document === "undefined") return false;
+  if (softwareGlProbe !== null) return softwareGlProbe;
   try {
     const canvas = document.createElement("canvas");
     const gl = canvas.getContext("webgl2") || canvas.getContext("webgl");
-    if (!gl) return true;
+    if (!gl) {
+      softwareGlProbe = true;
+      return true;
+    }
     const ext = gl.getExtension("WEBGL_debug_renderer_info");
     const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
     const gpu = String(gl.getParameter(param) ?? "");
-    gl.getExtension("WEBGL_lose_context")?.loseContext();
-    return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+    /*
+     * Deliberately NOT calling WEBGL_lose_context.loseContext() on this
+     * probe. It used to, and in headless Chromium (SwiftShader) force-losing
+     * a throwaway context is enough to take the renderer process down — e2e
+     * saw it as "Protocol error: session closed" right after navigation.
+     * The probe canvas is never attached to the DOM, so its context is
+     * reclaimed along with the canvas; there is nothing to force.
+     *
+     * The result is memoised: the probe used to build a fresh context on
+     * every mount, which is both wasteful and another way to exhaust the
+     * browser's context budget.
+     */
+    softwareGlProbe = /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+    return softwareGlProbe;
   } catch {
     return false;
   }
@@ -1412,18 +1430,41 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
          * hallway leaks one. `dispose()` alone frees three.js objects but
          * leaves the canvas attached.
          *
-         * Deliberately NOT calling `forceContextLoss()`: in headless
-         * environments it resolves to SwiftShader and can take the whole
-         * renderer process down instead of releasing gracefully. Detaching the
-         * canvas is the safe equivalent — with no references left, the context
-         * is reclaimed by the browser.
+         * Detach the canvas synchronously — that is cheap and it is what
+         * actually takes the hallway off screen. The GL teardown is deferred
+         * to the next task: running it inside React's commit, while the
+         * router is swapping the tree, is what killed the renderer process
+         * in headless ("Protocol error: session closed" immediately after
+         * the room URL changed).
          */
+        const canvasEl = renderer.domElement;
         try {
-          renderer.dispose();
-          renderer.domElement.remove();
+          canvasEl.remove();
         } catch {
           /* teardown must never throw during navigation */
         }
+        window.setTimeout(() => {
+          try {
+            renderer.dispose();
+            /*
+             * dispose() frees three.js resources but does NOT release the GL
+             * context. Without an explicit release every hallway visit leaks
+             * one, and browsers cap concurrent contexts — the tab then loses
+             * its context mid-navigation. Release it through the standard
+             * extension, now that the frame loop is cancelled and the canvas
+             * is detached, so nothing can render against a dead context.
+             *
+             * Skipped under software GL: SwiftShader is exactly where a
+             * forced release is most likely to take the process down, and in
+             * headless the context dies with the page anyway.
+             */
+            if (!isSoftwareGl) {
+              renderer.getContext()?.getExtension("WEBGL_lose_context")?.loseContext();
+            }
+          } catch {
+            /* a failed release must never surface as a navigation error */
+          }
+        }, 0);
         for (const d of disposables) {
           try {
             d.dispose();
