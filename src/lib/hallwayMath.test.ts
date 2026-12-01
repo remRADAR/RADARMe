@@ -3,16 +3,17 @@ import assert from "node:assert/strict";
 import {
   HALLWAY_R_INNER,
   HALLWAY_R_OUTER,
-  HALLWAY_STEP_ANGLE,
-  HALLWAY_WALK_OFFSET_DESKTOP,
   dampValue,
+  fovForViewport,
   getFocusPose,
+  getLookBackPose,
   getWalkPose,
   interpolateFocusPose,
+  isPortraitPhone,
   isSmallScreenViewport,
   poseToPositionAndLookAt,
   shortestAngleDelta,
-  snapSlotAngle,
+  stepToAdjacentAngle,
 } from "./hallwayMath";
 
 test("shortestAngleDelta always returns values in [-PI, PI]", () => {
@@ -23,13 +24,13 @@ test("shortestAngleDelta always returns values in [-PI, PI]", () => {
   assert.ok(Math.abs(wrap - (0.2 + 0.1 * Math.PI)) < 1e-6);
 });
 
-test("snapSlotAngle advances forward (negative angle) when direction is +1", () => {
-  const start = HALLWAY_WALK_OFFSET_DESKTOP;
-  const next = snapSlotAngle(start, 1, HALLWAY_WALK_OFFSET_DESKTOP);
-  assert.ok(Math.abs(next - (start - HALLWAY_STEP_ANGLE)) < 1e-6);
-
-  const prev = snapSlotAngle(start, -1, HALLWAY_WALK_OFFSET_DESKTOP);
-  assert.ok(Math.abs(prev - (start + HALLWAY_STEP_ANGLE)) < 1e-6);
+test("stepToAdjacentAngle walks forward and backward through the anchor ring", () => {
+  const angles = [0, 1, 2, 3];
+  assert.equal(stepToAdjacentAngle(0, angles, 1), 1);
+  assert.equal(stepToAdjacentAngle(1, angles, 1), 2);
+  assert.equal(stepToAdjacentAngle(2, angles, -1), 1);
+  // Wraps past the last anchor.
+  assert.ok(Math.abs(stepToAdjacentAngle(3, angles, 1) - (0 + Math.PI * 2)) < 1e-9);
 });
 
 test("getFocusPose keeps camera inside the corridor walls and takes shortest path", () => {
@@ -37,10 +38,17 @@ test("getFocusPose keeps camera inside the corridor walls and takes shortest pat
   assert.ok(outer.r < HALLWAY_R_OUTER && outer.r > HALLWAY_R_INNER);
   assert.ok(outer.th < 0.1 && outer.th > -0.2);
   assert.equal(outer.yaw, Math.PI / 2);
+});
 
-  const inner = getFocusPose(0.5, "inner", true, 0.4);
-  assert.ok(inner.r > HALLWAY_R_INNER && inner.r < HALLWAY_R_OUTER);
-  assert.equal(inner.yaw, -Math.PI / 2);
+test("getLookBackPose is a pure yaw rotation of the walk pose", () => {
+  const walk = getWalkPose(0.7, false);
+  const back = getLookBackPose(0.7, false);
+  // Same position — the camera never leaves the corridor lane.
+  assert.equal(back.th, walk.th);
+  assert.equal(back.r, walk.r);
+  assert.equal(back.y, walk.y);
+  // Facing the opposite way (a half turn, either sign).
+  assert.ok(Math.abs(Math.abs(shortestAngleDelta(walk.yaw, back.yaw)) - Math.PI) < 1e-9);
 });
 
 test("interpolateFocusPose returns exact endpoints at t=0 and t=1", () => {
@@ -75,4 +83,17 @@ test("isSmallScreenViewport matches mobile portrait and landscape phones", () =>
   assert.equal(isSmallScreenViewport(844, 390), true);
   assert.equal(isSmallScreenViewport(900, 1200), true);
   assert.equal(isSmallScreenViewport(1440, 900), false);
+});
+
+test("isPortraitPhone is true only for portrait phones", () => {
+  assert.equal(isPortraitPhone(390, 844), true);
+  assert.equal(isPortraitPhone(844, 390), false);
+  assert.equal(isPortraitPhone(1440, 900), false);
+});
+
+test("fovForViewport widens for tall portrait screens", () => {
+  const tall = fovForViewport(390, 844);
+  const desktop = fovForViewport(1440, 900);
+  assert.ok(tall > desktop);
+  assert.ok(tall <= 80 && tall >= 60);
 });

@@ -30,3 +30,18 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+public/media/brand/app-icon-1024.png
+public/media/brand/app-icon-192.png
+public/media/brand/app-icon-180.png
+public/media/brand/app-icon-32.png
+public/media/brand/apple-touch-icon.png
+public/media/brand/app-icon-maskable-512.png
+public/media/brand/favicon.ico
+public/media/brand/stay-aktiv-wordmark.png
+public/media/brand/stay-aktiv-mark-poster.png
+
+# Local SQLite store (artist accounts). Never commit a database.
+.data/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm

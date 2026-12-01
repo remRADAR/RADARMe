@@ -90,13 +90,13 @@ export const ENVIRONMENT_ROUTES: RouteEntry[] = [
     path: "/distribution",
     label: "RADARMusic Distribution Services",
     roomId: "distribution",
-    exists: false,
-    status: "missing",
+    exists: true,
+    status: "foundation",
     access: "restricted",
     environment: true,
     responsibility:
       "Restricted professional studio: release operations, DSP delivery, RADARKit entrance.",
-    gap: "ROUTE DOES NOT EXIST. Phase 1 must create it and move the current /radarmusic distribution content here. Access must be enforced server-side, not by hiding UI.",
+    gap: "Access is enforced on the server: the loader reads an HttpOnly HMAC-signed session cookie and the studio markup is only produced when it verifies. The unlock password is compared against a SHA-256 digest in the server environment, in constant time. Remaining gap: there is no user table, so the studio is unlocked by one shared access password rather than per-artist accounts, and RADARME_SESSION_SECRET must be set in production or sessions will not survive a restart.",
   },
   {
     path: "/motherland",

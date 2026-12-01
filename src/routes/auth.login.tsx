@@ -41,6 +41,10 @@ function LoginRoute() {
       else if (!s.profile) navigate({ to: "/onboarding/profile" });
       else if (!s.onboardedAt) navigate({ to: "/onboarding/artist" });
       else navigate({ to: "/" });
+    } catch (cause) {
+      // The server refuses with one uniform message for an unknown email and a
+      // wrong password alike, so this cannot be used to discover accounts.
+      setError(cause instanceof Error ? cause.message : "Could not sign in.");
     } finally {
       setBusy(false);
     }

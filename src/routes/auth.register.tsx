@@ -49,6 +49,8 @@ function RegisterRoute() {
     try {
       await signUp(email.trim(), password);
       navigate({ to: "/auth/verify" });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not create your account.");
     } finally {
       setBusy(false);
     }

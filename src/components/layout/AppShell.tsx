@@ -13,8 +13,7 @@ import {
   UserRound,
   X,
 } from "lucide-react";
-import { Logo } from "@/components/brand/Logo";
-import { MatrixCompanionHUD } from "@/components/hallway/MatrixCompanionHUD";
+import { MochiCompanion } from "@/components/mochi/MochiCompanion";
 import { StudioFloorplanMap } from "@/components/hallway/StudioFloorplanMap";
 import { TwinDoorHallway } from "@/components/hallway/TwinDoorHallway";
 import { StudioFrameProvider, useStudioFrame } from "@/components/layout/StudioFrameContext";
@@ -49,7 +48,6 @@ function StudioAppFrame({ children }: { children: ReactNode }) {
     setMatrixActive,
     activeWing,
     setActiveWing,
-    matrixScreenPos,
     currentAngle,
     requestWalkToDoorway,
   } = useStudioFrame();
@@ -136,7 +134,15 @@ function StudioAppFrame({ children }: { children: ReactNode }) {
 
       {/* Global Unified Spatial HUD (Zero Top-Left Header, No Footer Nav Bar) */}
       <div className="studio-hallway-hud studio-global-hud">
-        {/* Top-Right Expandable Studio Menu + Call Matrix */}
+        {/*
+          Mochi — the app's AI presence, top-left of the frame overlay.
+          Replaces the RADARMatrix call-matrix integration.
+        */}
+        <div className="studio-hallway-mochi-slot">
+          <MochiCompanion />
+        </div>
+
+        {/* Top-Right Expandable Studio Menu */}
         <header className="studio-hallway-topbar" aria-label="Studio Controls">
           <div className="studio-hallway-menu-wrap">
             <button
@@ -150,20 +156,6 @@ function StudioAppFrame({ children }: { children: ReactNode }) {
             >
               {menuOpen ? <X size={16} aria-hidden /> : <LayoutGrid size={16} aria-hidden />}
               <span>{menuOpen ? "Close" : "Menu"}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setMatrixActive((prev) => !prev)}
-              aria-pressed={matrixActive}
-              aria-label={
-                matrixActive ? "Dismiss Matrix AI Companion" : "Call The Matrix AI Companion"
-              }
-              className={`studio-hallway-call-btn ${matrixActive ? "is-active" : ""}`}
-              data-testid="call-matrix-button"
-            >
-              <PhoneCall size={15} aria-hidden />
-              <span>{matrixActive ? "Matrix Live" : "Call Matrix"}</span>
             </button>
 
             {menuOpen && (
@@ -248,7 +240,20 @@ function StudioAppFrame({ children }: { children: ReactNode }) {
             className="studio-hallway-floating-logo pointer-events-auto"
             data-testid="studio-floating-logo"
           >
-            <Logo size={68} animated />
+            <picture className="studio-hallway-mark">
+              {/* Animated WebP first: real alpha, ~1.9 MB, plays everywhere
+                  modern. The GIF is the fallback for older engines. */}
+              <source srcSet="/media/brand/stay-aktiv-mark.webp" type="image/webp" />
+              <img
+                src="/media/brand/app-icon-512.png"
+                alt="STAY AKTIV"
+                width={384}
+                height={384}
+                decoding="async"
+                loading="eager"
+                draggable={false}
+              />
+            </picture>
           </Link>
 
           <div className="studio-hallway-mode-switch" role="tablist" aria-label="Studio view mode">
@@ -278,17 +283,6 @@ function StudioAppFrame({ children }: { children: ReactNode }) {
             </button>
           </div>
         </div>
-
-        {/* Spatial Matrix AI Companion Request Console (Active across Hallway & Rooms) */}
-        <MatrixCompanionHUD
-          visible={matrixActive && !mapOpen && !activeWing}
-          anchorPos={matrixScreenPos}
-          isRoomMode={!isHallwayHome}
-          onDismiss={() => setMatrixActive(false)}
-          onWalkToDoorway={handleWalkToDoorway}
-          onOpenMap={() => setMapOpen(true)}
-          onSwitchLighting={(next) => setMode(next)}
-        />
       </div>
 
       {/* Twin-Door Branch Hallway Overlay (<hallway pointing to 2 doors>) */}
