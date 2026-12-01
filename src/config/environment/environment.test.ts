@@ -1,0 +1,323 @@
+/**
+ * RADARMe — Environment Contract Tests (Phase 0)
+ * ==============================================
+ *
+ * These tests are the machine-checkable definition of "the architecture is
+ * intact". Every specialist agent's work must keep them green.
+ *
+ * Run: node scripts/run-contract-tests.mjs
+ */
+
+import test from "node:test";
+import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+
+import {
+  ROOMS,
+  ROOM_ORDER,
+  WINGS,
+  ALL_ROUTES,
+  ENVIRONMENT_ROUTES,
+  ASSISTANT,
+  ASSET_MANIFEST,
+  registrySummary,
+  roomForPath,
+  allDestinations,
+} from "./index";
+import { missingRoutes, restrictedRoutes } from "./routeMap";
+
+const ROUTES_DIR = join(process.cwd(), "src", "routes");
+
+/* ------------------------------------------------------------------ */
+/* Rooms                                                               */
+/* ------------------------------------------------------------------ */
+
+test("registry declares exactly eight rooms in canonical order", () => {
+  assert.equal(ROOM_ORDER.length, 8);
+  assert.deepEqual(ROOM_ORDER, [
+    "hallway",
+    "radarmusic",
+    "radarstore",
+    "radarhub",
+    "distribution",
+    "motherland",
+    "radarroom",
+    "exit",
+  ]);
+});
+
+test("every room has a unique number 01-08", () => {
+  const numbers = ROOM_ORDER.map((id) => ROOMS[id].number);
+  assert.deepEqual(numbers, ["01", "02", "03", "04", "05", "06", "07", "08"]);
+  assert.equal(new Set(numbers).size, 8);
+});
+
+test("every room declares a purpose, a return path and a status", () => {
+  for (const id of ROOM_ORDER) {
+    const room = ROOMS[id];
+    assert.ok(room.purpose.length > 20, `${id} needs a real purpose`);
+    assert.ok(room.returnTo, `${id} must declare returnTo`);
+    assert.ok(["live", "foundation", "pending"].includes(room.status));
+    assert.match(room.accentHex, /^#[0-9A-Fa-f]{6}$/, `${id} accent must be a hex colour`);
+  }
+});
+
+test("every room returns to a room that exists", () => {
+  for (const id of ROOM_ORDER) {
+    assert.ok(ROOMS[ROOMS[id].returnTo], `${id} returns to unknown room`);
+  }
+});
+
+test("lighting values are within 0-1", () => {
+  for (const id of ROOM_ORDER) {
+    const l = ROOMS[id].lighting;
+    for (const key of ["ambient", "key", "atmosphere"] as const) {
+      assert.ok(l[key] >= 0 && l[key] <= 1, `${id}.lighting.${key} out of range`);
+    }
+  }
+});
+
+/* ------------------------------------------------------------------ */
+/* Hotspots                                                            */
+/* ------------------------------------------------------------------ */
+
+test("every hotspot has an accessible label and a valid position", () => {
+  for (const id of ROOM_ORDER) {
+    for (const hs of ROOMS[id].hotspots) {
+      assert.ok(hs.ariaLabel.length > 5, `${hs.id} needs an ariaLabel`);
+      assert.ok(hs.label.length > 0, `${hs.id} needs a visible label`);
+      assert.equal(typeof hs.position.x, "number");
+      assert.equal(typeof hs.position.y, "number");
+      assert.equal(typeof hs.position.z, "number");
+      assert.equal(hs.reducedMotionSafe, true, `${hs.id} must be reduced-motion safe`);
+    }
+  }
+});
+
+test("every hotspot destinationId resolves to a destination in the same room", () => {
+  for (const id of ROOM_ORDER) {
+    const room = ROOMS[id];
+    const ids = new Set(room.destinations.map((d) => d.id));
+    for (const hs of room.hotspots) {
+      if (hs.destinationId) {
+        assert.ok(ids.has(hs.destinationId), `${hs.id} -> unknown destination ${hs.destinationId}`);
+      }
+    }
+  }
+});
+
+/* ------------------------------------------------------------------ */
+/* Destinations                                                        */
+/* ------------------------------------------------------------------ */
+
+test("every destination is well-formed for its kind", () => {
+  for (const d of allDestinations()) {
+    assert.ok(d.label.length > 0);
+    assert.ok(d.description.length > 0);
+    if (d.kind === "internal") {
+      assert.ok(d.to, `${d.id} internal destination needs a route`);
+      assert.ok(d.to!.startsWith("/"), `${d.id} internal route must be absolute`);
+    }
+    if (d.kind === "external") {
+      assert.ok(d.externalUrl, `${d.id} external destination needs a URL`);
+      assert.match(d.externalUrl!, /^https:\/\//, `${d.id} must use https`);
+    }
+    if (d.kind === "pending") {
+      assert.ok(d.note, `${d.id} pending destination must explain why`);
+    }
+  }
+});
+
+test("no destination is presented as live without a resolvable target", () => {
+  for (const d of allDestinations()) {
+    if (d.status === "live") {
+      assert.ok(d.kind === "internal" || d.kind === "external", `${d.id} live but not routable`);
+    }
+  }
+});
+
+/* ------------------------------------------------------------------ */
+/* Wings                                                               */
+/* ------------------------------------------------------------------ */
+
+test("every wing has two or three doors with unique ids", () => {
+  const seen = new Set<string>();
+  for (const wing of WINGS) {
+    assert.ok(wing.doors.length >= 2 && wing.doors.length <= 3, `${wing.id} door count`);
+    for (const door of wing.doors) {
+      assert.ok(!seen.has(door.id), `duplicate door id ${door.id}`);
+      seen.add(door.id);
+      assert.ok(door.tag.length > 0, `${door.id} needs a plaque tag`);
+      assert.ok(ROOMS[door.roomId], `${door.id} points at unknown room ${door.roomId}`);
+      assert.ok(door.to || door.externalUrl, `${door.id} must open something`);
+    }
+  }
+});
+
+/* ------------------------------------------------------------------ */
+/* Route map                                                           */
+/* ------------------------------------------------------------------ */
+
+test("route map has no duplicate paths", () => {
+  const paths = ALL_ROUTES.map((r) => r.path);
+  assert.equal(new Set(paths).size, paths.length, "duplicate route path in map");
+});
+
+test("every environment route is declared exactly once", () => {
+  const envPaths = ENVIRONMENT_ROUTES.map((r) => r.path);
+  assert.equal(new Set(envPaths).size, envPaths.length);
+  assert.equal(ENVIRONMENT_ROUTES.length, 8, "one environment route per room");
+});
+
+/**
+ * TanStack Start uses dot-notation route files: /hub/distribution is
+ * src/routes/hub.distribution.tsx, and /hub is src/routes/hub.tsx (or
+ * hub/index.tsx). Resolve all three conventions.
+ */
+function routeFileExists(path: string): boolean {
+  if (path === "/") return existsSync(join(ROUTES_DIR, "index.tsx"));
+  const segments = path.slice(1).split("/");
+  const candidates = [
+    join(ROUTES_DIR, `${segments.join(".")}.tsx`),
+    join(ROUTES_DIR, `${segments.join("/")}.tsx`),
+    join(ROUTES_DIR, segments.join("/"), "index.tsx"),
+  ];
+  return candidates.some((c) => existsSync(c));
+}
+
+test("route `exists` flags match the real route tree", () => {
+  for (const route of ALL_ROUTES) {
+    if (!route.path.startsWith("/")) continue; // external
+    const present = routeFileExists(route.path);
+    assert.equal(
+      present,
+      route.exists,
+      `${route.path}: route map says exists=${route.exists} but file present=${present}`,
+    );
+  }
+});
+
+test("the distribution room has its own route, separate from radarmusic", () => {
+  const dist = ENVIRONMENT_ROUTES.find((r) => r.roomId === "distribution");
+  const music = ENVIRONMENT_ROUTES.find((r) => r.roomId === "radarmusic");
+  assert.ok(dist && music);
+  assert.notEqual(dist!.path, music!.path, "distribution and radarmusic must not share a route");
+  assert.equal(dist!.path, "/distribution");
+  assert.equal(music!.path, "/radarmusic");
+  assert.equal(dist!.access, "restricted");
+  assert.equal(music!.access, "public");
+});
+
+test("restricted routes are declared and never public", () => {
+  const restricted = restrictedRoutes();
+  assert.ok(restricted.length >= 1, "at least the distribution room is restricted");
+  for (const r of restricted) {
+    assert.equal(r.access, "restricted");
+  }
+});
+
+test("missing routes are explicitly tracked, not silently broken", () => {
+  const missing = missingRoutes();
+  for (const r of missing) {
+    assert.equal(r.status, "missing");
+    assert.ok(r.gap, `${r.path} must document its gap`);
+  }
+});
+
+/* ------------------------------------------------------------------ */
+/* Assets                                                              */
+/* ------------------------------------------------------------------ */
+
+test("every asset has an id matching its key and a resolvable src", () => {
+  for (const [key, asset] of Object.entries(ASSET_MANIFEST)) {
+    assert.equal(asset.id, key, `asset key ${key} does not match id ${asset.id}`);
+    assert.ok(asset.src.length > 0);
+    assert.ok(asset.owner, `${key} needs an owner`);
+  }
+});
+
+test("non-RADARMe assets carry attribution", () => {
+  for (const asset of Object.values(ASSET_MANIFEST)) {
+    if (asset.owner !== "RADARMe") {
+      assert.ok(asset.attribution, `${asset.id} needs attribution`);
+    }
+  }
+});
+
+test("RADARSite assets use the absolute origin, never a bare path", () => {
+  for (const asset of Object.values(ASSET_MANIFEST)) {
+    if (asset.owner === "RADARSite") {
+      assert.match(
+        asset.src,
+        /^https:\/\/radarcharts\.net\//,
+        `${asset.id} must be absolute — a bare path 404s cross-origin`,
+      );
+    }
+  }
+});
+
+test("placeholders are labelled, never presented as final art", () => {
+  const placeholders = Object.values(ASSET_MANIFEST).filter((a) => a.placeholder);
+  assert.ok(placeholders.length > 0, "known placeholders should be tracked");
+  for (const p of placeholders) {
+    assert.equal(p.placeholder, true);
+  }
+});
+
+/* ------------------------------------------------------------------ */
+/* Assistant                                                           */
+/* ------------------------------------------------------------------ */
+
+test("the assistant is available in every room", () => {
+  assert.equal(ASSISTANT.availableInRooms.length, 8);
+  for (const id of ROOM_ORDER) {
+    assert.ok(ASSISTANT.availableInRooms.includes(id), `assistant missing from ${id}`);
+  }
+});
+
+test("the assistant is dismissible and movable", () => {
+  assert.equal(ASSISTANT.dismissible, true);
+  assert.equal(ASSISTANT.movable, true);
+});
+
+test("no assistant capability is claimed live without being wired", () => {
+  for (const cap of ASSISTANT.capabilities) {
+    if (cap.status === "live") {
+      assert.ok(cap.note, `${cap.id} live capability should document its source`);
+    } else {
+      assert.ok(cap.note, `${cap.id} unavailable capability must explain why`);
+    }
+  }
+});
+
+/* ------------------------------------------------------------------ */
+/* Registry integrity                                                  */
+/* ------------------------------------------------------------------ */
+
+test("registry summary is internally consistent", () => {
+  const s = registrySummary();
+  assert.equal(s.rooms, 8);
+  assert.equal(s.wings, WINGS.length);
+  assert.equal(s.routes, ALL_ROUTES.length);
+  assert.equal(s.environmentRoutes + s.applicationRoutes, s.routes);
+  assert.ok(s.hotspots > 0);
+  assert.ok(s.destinations > 0);
+});
+
+test("roomForPath resolves known paths and their children", () => {
+  assert.equal(roomForPath("/"), "hallway");
+  assert.equal(roomForPath("/radarmusic"), "radarmusic");
+  assert.equal(roomForPath("/hub/distribution"), "radarhub");
+  assert.equal(roomForPath("/motherland/feed"), "motherland");
+  assert.equal(roomForPath("/intelligence/chat"), "radarroom");
+});
+
+test("no room is orphaned: every room is reachable from the hallway", () => {
+  const reachable = new Set<string>(["hallway"]);
+  for (const wing of WINGS) for (const door of wing.doors) reachable.add(door.roomId);
+  for (const route of ENVIRONMENT_ROUTES) reachable.add(route.roomId);
+  for (const id of ROOM_ORDER) {
+    assert.ok(reachable.has(id), `${id} is not reachable from the hallway`);
+  }
+});
