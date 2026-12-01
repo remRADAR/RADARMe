@@ -138,7 +138,6 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { rel: "canonical", href: "https://remradar-radarme.remradar.workers.dev/" },
       // App identity: the STAY AKTIV mark is the official icon.
       { rel: "icon", href: "/media/brand/stay-aktiv-icon.svg", type: "image/svg+xml" },
-      { rel: "shortcut icon", href: "/media/brand/favicon.ico", type: "image/x-icon" },
       { rel: "icon", href: "/media/brand/app-icon-32.png", type: "image/png", sizes: "32x32" },
       { rel: "icon", href: "/media/brand/app-icon-192.png", type: "image/png", sizes: "192x192" },
       { rel: "apple-touch-icon", href: "/media/brand/apple-touch-icon.png", sizes: "180x180" },
