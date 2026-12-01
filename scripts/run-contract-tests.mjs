@@ -56,6 +56,11 @@ const cacheDir = join(ROOT, "node_modules", ".cache");
 await mkdir(cacheDir, { recursive: true });
 const outDir = await mkdtemp(join(cacheDir, "radarme-contract-"));
 
+// The suites run on Node, so the account API must pick the Node (SQLite)
+// store. In a Vite build `import.meta.env.DEV` is a compile-time constant;
+// here we define it the same way so `users.server.ts` keeps its dev branch.
+const NODE_DEV_DEFINES = { "import.meta.env.DEV": "true" };
+
 try {
   for (const suite of suites) {
     const name = relative(SRC, suite)
@@ -71,11 +76,12 @@ try {
       platform: "node",
       format: "esm",
       target: "node20",
-      // Resolve the "@/"" alias used across the codebase.
+      // Resolve the "@" alias used across the codebase.
       alias: { "@": SRC },
+      define: NODE_DEV_DEFINES,
       // better-sqlite3 is a native addon: esbuild cannot bundle the .node
       // binary, so leave it as a runtime require. The suite imports it through
-      // users.server.ts, which is why this is needed here.
+      // users.store.node.ts, which is why this is needed here.
       external: ["better-sqlite3"],
       logLevel: "warning",
     });

@@ -13,6 +13,12 @@
  * This is the provisioning path until there is an admin UI. It writes to the
  * same `users` table the server reads, using the same scrypt hashing, so an
  * account created here signs in exactly like one created through the form.
+ *
+ * Note this targets the Node store: on Cloudflare Workers the table lives in
+ * D1, so provision accounts there with
+ * `npx wrangler d1 execute radarme-users --remote --command ...` plus the
+ * scrypt hash from `hashPassword` (see src/lib/password.ts), or run this CLI
+ * against a database you then import.
  */
 
 import { createInterface } from "node:readline";
@@ -78,6 +84,8 @@ try {
     format: "esm",
     target: "node20",
     alias: { "@": join(process.cwd(), "src") },
+    // The CLI runs on Node, so keep the dev-only Node store branch.
+    define: { "import.meta.env.DEV": "true" },
     // `server-only` throws when imported outside a server bundle; stub it.
     external: ["better-sqlite3"],
     logLevel: "warning",
@@ -85,7 +93,7 @@ try {
 
   const { createUser, closeDb } = await import(pathToFileURL(outFile).href);
 
-  const result = createUser({ email, password, displayName });
+  const result = await createUser({ email, password, displayName });
 
   if (!result.ok) {
     const messages = {
@@ -94,12 +102,12 @@ try {
       "already-exists": "An account with that email already exists.",
     };
     console.error(`Refusing: ${messages[result.reason] ?? result.reason}`);
-    closeDb();
+    await closeDb();
     process.exit(1);
   }
 
   console.log(`Created artist account: ${result.user.email} (${result.user.id})`);
-  closeDb();
+  await closeDb();
 } finally {
   await rm(outDir, { recursive: true, force: true });
 }
