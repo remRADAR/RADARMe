@@ -12,40 +12,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Root } from "react-dom/client";
-import { loadMochi } from "@/vendor/mochi/Mochi";
-
-/**
- * The figure is a Framer module fetched from its CDN at runtime. It is
- * browser-only, so it is never resolved by the SSR bundle: the frame, glow and
- * ring render on the server, and the figure mounts into them on the client.
- */
-function MochiFigure(props: Record<string, unknown>) {
-  const host = useRef<HTMLSpanElement | null>(null);
-  useEffect(() => {
-    let cancelled = false;
-    let root: Root | null = null;
-    (async () => {
-      const [{ createRoot }, React, Mochi] = await Promise.all([
-        import("react-dom/client"),
-        import("react"),
-        loadMochi(),
-      ]);
-      if (cancelled || !host.current) return;
-      const mounted = createRoot(host.current);
-      root = mounted;
-      mounted.render(React.createElement(Mochi, props));
-    })().catch(() => {
-      /* the frame still renders; the figure simply stays absent */
-    });
-    return () => {
-      cancelled = true;
-      root?.unmount();
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [JSON.stringify(props)]);
-  return <span ref={host} className="mochi-figure__mount" />;
-}
+import { MochiFigure } from "@/components/mochi/MochiFigure";
 import {
   appearanceForDate,
   msUntilNextChange,
@@ -123,6 +90,7 @@ export function MochiCompanion({ className }: MochiCompanionProps) {
   const [messages, setMessages] = useState<MochiMessage[]>([]);
   const [draft, setDraft] = useState("");
   const [smiling, setSmiling] = useState(false);
+  const [touched, setTouched] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -171,6 +139,17 @@ export function MochiCompanion({ className }: MochiCompanionProps) {
     return () => window.removeEventListener("keydown", onKey);
   }, [open]);
 
+  /* Allow in-app props (e.g. RADARRoom rotary telephone) to open Mochi chatbox. */
+  useEffect(() => {
+    const onOpenEvent = () => {
+      setOpen(true);
+      setSmiling(true);
+      setTimeout(() => setSmiling(false), 900);
+    };
+    window.addEventListener("radarme:open-mochi", onOpenEvent);
+    return () => window.removeEventListener("radarme:open-mochi", onOpenEvent);
+  }, []);
+
   const send = useCallback(() => {
     const text = draft.trim();
     if (!text) return;
@@ -207,17 +186,19 @@ export function MochiCompanion({ className }: MochiCompanionProps) {
     >
       <button
         type="button"
-        className="mochi-figure"
+        className={`mochi-figure${touched ? " is-touched" : ""}`}
         onClick={toggle}
+        onPointerDown={() => setTouched(true)}
+        onPointerUp={() => setTouched(false)}
+        onPointerCancel={() => setTouched(false)}
+        onPointerLeave={() => setTouched(false)}
         aria-expanded={open}
         aria-label={`Mochi, the RADARMe assistant — ${appearance.label}. ${open ? "Close chat" : "Open chat"}`}
         title={appearance.label}
       >
-        <span className="mochi-figure__glow" aria-hidden="true" />
         <span className="mochi-figure__canvas">
-          <MochiFigure {...mochiProps} />
+          <MochiFigure {...mochiProps} smiling={smiling} />
         </span>
-        <span className="mochi-figure__ring" aria-hidden="true" />
       </button>
 
       {open && (

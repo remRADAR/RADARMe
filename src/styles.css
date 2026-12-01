@@ -278,7 +278,7 @@
     width: 100%;
     min-height: 100%;
     scroll-behavior: smooth;
-    scrollbar-gutter: stable;
+    scrollbar-gutter: auto;
   }
 
   #root {
@@ -973,7 +973,7 @@ body {
 }
 
 .light .glass,
-.light .radar-visual-stage,
+.light .radar-visual-stage:not(.radarmusic-galaxy-stage),
 .light .radar-apple-dock,
 .light .glass-card,
 .light .glass-reflect {
@@ -983,6 +983,15 @@ body {
   box-shadow:
     inset 0 1px 0 rgb(255 255 255 / 0.9),
     0 20px 40px -15px rgb(0 0 0 / 0.14);
+}
+
+.radarmusic-galaxy-stage {
+  border-radius: 0 !important;
+  border: none !important;
+  box-shadow: none !important;
+  background: #02040a !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 
 .light .glass-card:hover,
@@ -1092,6 +1101,56 @@ body {
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+.studio-hallway-audio-pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 42px;
+  border: 1px solid var(--studio-border);
+  border-radius: 999px;
+  background: var(--studio-panel);
+  color: var(--studio-ink);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+  pointer-events: auto;
+  overflow: hidden;
+}
+
+.studio-hallway-audio-btn,
+.studio-hallway-audio-next {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 0 12px;
+  background: transparent;
+  color: inherit;
+  font-family: var(--font-hallway-mono);
+  font-size: max(10.5px, calc(10.5 * var(--u)));
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background-color 160ms ease;
+}
+
+.studio-hallway-audio-next {
+  padding: 0 11px 0 8px;
+  border-left: 1px solid var(--studio-border);
+}
+
+.studio-hallway-audio-btn:hover,
+.studio-hallway-audio-next:hover {
+  background: color-mix(in oklab, var(--studio-accent) 14%, transparent);
+}
+
+@media (max-width: 639px) {
+  .studio-hallway-audio-title {
+    display: none;
+  }
+  .studio-hallway-audio-btn {
+    padding: 0 10px;
+  }
 }
 
 .studio-hallway-menu-tray {
@@ -1264,42 +1323,32 @@ body {
   gap: 16px;
 }
 
-/* Bottom-left floating STAY AKTIV emblem replacing old RADARMe highlight box & logo */
-@keyframes studio-logo-float {
-  0%,
-  100% {
-    transform: translateY(0px);
-  }
-  50% {
-    transform: translateY(-6px);
-  }
-}
-
-.studio-logo-float {
-  animation: studio-logo-float 4.8s ease-in-out infinite;
-}
-
+/* Bottom-left floating STAY AKTIV animated emblem (radarcharts.net/stayaktiv mark) */
 .studio-hallway-floating-logo {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   position: relative;
-  /* The emblem is the anchor of the frame: roughly 3× its previous size.
-     The size lives on the HUD so panels sharing this column can clear it. */
   --logo-size: var(--studio-logo-size, clamp(132px, 14.2vw, 204px));
   width: var(--logo-size);
   height: var(--logo-size);
-  /* A top shadow only: the mark should sit on the floor, not glow all round. */
-  filter: drop-shadow(0 -2px 6px rgba(0, 0, 0, 0.35)) drop-shadow(0 10px 22px rgba(0, 0, 0, 0.5));
-  transition: transform 180ms ease;
+  opacity: 1;
+  visibility: visible;
+  filter: drop-shadow(0 0 12px rgba(210, 255, 96, 0.22)) drop-shadow(0 8px 18px rgba(0, 0, 0, 0.56));
+  animation:
+    studio-mark-reveal 620ms cubic-bezier(0.22, 1, 0.36, 1) both,
+    studio-mark-float 5.6s ease-in-out 700ms infinite;
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/*
- * The animated STAY AKTIV mark. It fills its box, plays on its own, and is
- * rendered with crisp edges: no CSS blur, no scaling filter, and
- * `image-rendering: auto` so the browser uses its best resampler.
- */
+.light .studio-hallway-floating-logo {
+  filter: drop-shadow(0 0 10px rgba(255, 255, 255, 0.42))
+    drop-shadow(0 5px 14px rgba(10, 12, 18, 0.52));
+}
+
 .studio-hallway-mark {
+  position: relative;
+  z-index: 1;
   display: block;
   width: 100%;
   height: 100%;
@@ -1313,11 +1362,10 @@ body {
   object-fit: contain;
   object-position: center bottom;
   image-rendering: auto;
+  opacity: 1 !important;
+  visibility: visible !important;
   -webkit-user-drag: none;
   user-select: none;
-  /* The source frames are already sharpened; a hairline contrast lift keeps
-     the chrome edges from softening against the dark hallway. */
-  filter: contrast(1.04) saturate(1.02);
 }
 
 .studio-hallway-floating-logo > div,
@@ -1326,82 +1374,30 @@ body {
   height: 100% !important;
 }
 
-/*
- * Instagram-story shimmer: a narrow specular band sweeps across the mark on a
- * slow loop, with a soft bloom that trails it. The band is masked to the logo
- * silhouette so the light only ever touches the emblem itself.
- */
-.studio-hallway-floating-logo::after {
-  content: "";
-  position: absolute;
-  inset: -6%;
-  pointer-events: none;
-  border-radius: 50%;
-  background: linear-gradient(
-    115deg,
-    transparent 30%,
-    rgba(255, 255, 255, 0) 38%,
-    rgba(255, 255, 255, 0.92) 47%,
-    rgba(255, 246, 220, 0.75) 51%,
-    rgba(255, 255, 255, 0) 60%,
-    transparent 70%
-  );
-  background-size: 300% 300%;
-  background-position: 180% 0;
-  mix-blend-mode: screen;
-  -webkit-mask-image: var(--logo-mask, none);
-  mask-image: var(--logo-mask, none);
-  -webkit-mask-size: 100% 100%;
-  mask-size: 100% 100%;
-  -webkit-mask-repeat: no-repeat;
-  mask-repeat: no-repeat;
-  animation: studio-logo-shimmer 5.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
-  opacity: 0.9;
+.studio-hallway-floating-logo:hover,
+.studio-hallway-floating-logo:active {
+  transform: scale(1.06);
 }
 
-/* A second, wider bloom pass so the sweep reads as light, not as a stripe. */
-.studio-hallway-floating-logo::before {
-  content: "";
-  position: absolute;
-  inset: -18%;
-  pointer-events: none;
-  border-radius: 50%;
-  background: radial-gradient(
-    circle at 50% 50%,
-    rgba(255, 250, 235, 0.22) 0%,
-    rgba(255, 250, 235, 0.06) 42%,
-    transparent 68%
-  );
-  animation: studio-logo-bloom 5.2s ease-in-out infinite;
-}
-
-@keyframes studio-logo-shimmer {
+@keyframes studio-mark-reveal {
   0% {
-    background-position: 180% 0;
+    opacity: 0;
+    transform: translateY(10px) scale(0.92);
   }
-  55%,
   100% {
-    background-position: -80% 0;
+    opacity: 1;
+    transform: translateY(0) scale(1);
   }
 }
 
-@keyframes studio-logo-bloom {
+@keyframes studio-mark-float {
   0%,
   100% {
-    opacity: 0.35;
+    transform: translateY(0);
   }
-  48% {
-    opacity: 0.85;
+  50% {
+    transform: translateY(-4px);
   }
-}
-
-.light .studio-hallway-floating-logo {
-  filter: drop-shadow(0 2px 6px rgba(16, 18, 26, 0.62))
-    drop-shadow(0 8px 18px rgba(16, 18, 26, 0.35));
-}
-
-.studio-hallway-floating-logo:hover {
-  transform: scale(1.04);
 }
 
 /* Door Reveal Panel (appears when clicking a door once before second click enters) */
@@ -1451,16 +1447,24 @@ body {
   font-size: max(11px, calc(11 * var(--u)));
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: var(--studio-muted);
+  color: var(--studio-ink);
+  opacity: 0.88;
   transition:
     background-color 180ms ease,
-    color 180ms ease;
+    color 180ms ease,
+    opacity 180ms ease;
+}
+
+.studio-hallway-mode-btn:hover,
+.studio-hallway-mode-btn:focus-visible {
+  opacity: 1;
 }
 
 .studio-hallway-mode-btn.is-active {
   background: var(--studio-accent);
   color: var(--studio-accent-ink);
   font-weight: 600;
+  opacity: 1;
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.14);
 }
 

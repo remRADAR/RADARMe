@@ -15,6 +15,7 @@ import {
   type ScreenRect,
   type StudioHallwayHandle,
 } from "@/components/hallway/StudioHallway3D";
+import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { useStudioFrame } from "@/components/layout/StudioFrameContext";
 import {
   sceneAnchors,
@@ -23,6 +24,7 @@ import {
   type SceneDoor,
   type SceneFrame,
 } from "@/config/hallwayScene";
+import { warmRoomResources } from "@/lib/appCache";
 import { loadHallwayMemory, saveHallwayMemory } from "@/lib/hallwayState";
 import { STUDIO_DOORWAYS } from "@/config/hallwayRegistry";
 import { useTheme } from "@/lib/theme";
@@ -113,7 +115,10 @@ function StudioHallwayPage() {
     return () => registerWalkHandler(null);
   }, [registerWalkHandler, allAnchors]);
 
-  const handleReady = useCallback(() => setReady(true), []);
+  const handleReady = useCallback(() => {
+    setReady(true);
+    warmRoomResources();
+  }, []);
 
   const handleAngleChange = useCallback(
     (th: number) => {
@@ -148,6 +153,10 @@ function StudioHallwayPage() {
         if (wingDoorway) setActiveWing(wingDoorway);
         return;
       }
+
+      // Trigger physical 3D door leaf swing & threshold camera glide
+      warmRoomResources(doorway.route);
+      hallwayRef.current?.openDoorAndEnter(doorway.id);
 
       // The exit door is a closing door: it swings shut behind the visitor and
       // can be reopened to come back. The transition overlay carries that beat.
@@ -197,22 +206,56 @@ function StudioHallwayPage() {
       data-studio-lighting={isDaylight ? "day" : "night"}
       data-looking-back={lookingBack ? "true" : "false"}
     >
-      <StudioHallway3D
-        ref={hallwayRef}
-        theme={theme}
-        initialAngle={initialMemory.th}
-        reducedMotion={reducedMotion}
-        isOverlayOpen={isOverlayOpen}
-        matrixActive={matrixActive}
-        onFocusChange={handleFocusChange}
-        onActivateAnchor={handleActivateAnchor}
-        onAngleChange={handleAngleChange}
-        onHoverChange={setHoveredAnchor}
-        onMatrixScreenPos={setMatrixScreenPos}
-        onLookBackChange={setLookingBack}
-        onTimeOfDay={setTod}
-        onReady={handleReady}
-      />
+      <ErrorBoundary
+        fallback={
+          <div className="flex h-full w-full flex-col items-center justify-center gap-4 bg-[var(--studio-bg)] px-6 text-center text-[var(--studio-ink)]">
+            <h1
+              className="text-2xl font-semibold uppercase tracking-wide"
+              style={{ fontFamily: "var(--font-hallway-display)" }}
+            >
+              Studio Hallway Paused
+            </h1>
+            <p className="max-w-md text-sm text-[var(--studio-muted)]">
+              The 3D corridor paused to protect browser memory. You can reload the gallery or jump
+              to any room from the floorplan map.
+            </p>
+            <div className="flex gap-3">
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                className="studio-hallway-icon-btn"
+              >
+                <RotateCcw size={15} aria-hidden />
+                <span>Reload Hallway</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setMapOpen(true)}
+                className="studio-hallway-icon-btn"
+              >
+                <span>Open Floorplan Map</span>
+              </button>
+            </div>
+          </div>
+        }
+      >
+        <StudioHallway3D
+          ref={hallwayRef}
+          theme={theme}
+          initialAngle={initialMemory.th}
+          reducedMotion={reducedMotion}
+          isOverlayOpen={isOverlayOpen}
+          matrixActive={matrixActive}
+          onFocusChange={handleFocusChange}
+          onActivateAnchor={handleActivateAnchor}
+          onAngleChange={handleAngleChange}
+          onHoverChange={setHoveredAnchor}
+          onMatrixScreenPos={setMatrixScreenPos}
+          onLookBackChange={setLookingBack}
+          onTimeOfDay={setTod}
+          onReady={handleReady}
+        />
+      </ErrorBoundary>
 
       {/* Load transition veil */}
       {!veilGone && (

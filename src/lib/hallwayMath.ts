@@ -19,22 +19,22 @@ export const HALLWAY_R_OUTER = 18;
 export const HALLWAY_R_INNER = 12.2;
 export const HALLWAY_WALL_HEIGHT = 6.2;
 
-/** Radius the camera walks at. Biased toward the inner wall. */
-export const HALLWAY_WALK_RADIUS = 14.35;
+/** Radius the camera walks at — balanced so both walls & multiple doors read ahead. */
+export const HALLWAY_WALK_RADIUS = 13.75;
 
 /** Eye height. */
 export const HALLWAY_EYE_Y = 1.72;
 
-/** Portrait phones sit slightly closer to the wall so the door still fills frame. */
-export const HALLWAY_WALK_RADIUS_MOBILE = 14.9;
+/** Portrait phones sit slightly inward so the arched wall and doors stay framed. */
+export const HALLWAY_WALK_RADIUS_MOBILE = 14.3;
 
 export const HALLWAY_FRAME_Y = 2.05;
 export const HALLWAY_FRAME_W = 1.42;
 export const HALLWAY_FRAME_H = 2.12;
 
-/** Yaw offset from the tangent, toward the outer wall. */
-export const HALLWAY_WALK_YAW = 0.62;
-export const HALLWAY_WALK_YAW_MOBILE = 0.5;
+/** Yaw offset from tangent: gentle neutral forward angle down the curved gallery. */
+export const HALLWAY_WALK_YAW = 0.34;
+export const HALLWAY_WALK_YAW_MOBILE = 0.32;
 
 export interface CameraPose {
   /** Angle around the ring. */
@@ -91,7 +91,7 @@ export function getFocusPose(
 ): CameraPose {
   const nearestTh = currentTh + shortestAngleDelta(currentTh, targetTh);
   // Portrait needs more stand-off: narrower horizontal FOV.
-  const standOff = isPortraitSmall ? 4.35 : 3.55;
+  const standOff = isPortraitSmall ? 4.4 : 3.9;
   return {
     th: nearestTh,
     r: HALLWAY_R_OUTER - standOff,
@@ -256,7 +256,7 @@ export function fovForViewport(width: number, height: number): number {
   if (height > width) {
     const ratio = width / height;
     // 0.46 (very tall) → 78°, 0.75 → 66°
-    return Math.round(58 + (0.75 - Math.min(0.75, ratio)) * 70);
+    return Math.round(62 + (0.75 - Math.min(0.75, ratio)) * 56);
   }
-  return 56;
+  return 62;
 }

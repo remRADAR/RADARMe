@@ -1,12 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowUpRight, BookOpen, BrainCircuit, Play, Search, Sparkles } from "lucide-react";
-import { lazy, Suspense } from "react";
-
-const AnnouncementRibbon = lazy(() =>
-  import("@/components/home/AnnouncementRibbon").then(({ AnnouncementRibbon }) => ({
-    default: AnnouncementRibbon,
-  })),
-);
+import { ArrowUpRight, BookOpen, BrainCircuit, Play, Search } from "lucide-react";
+import { RadarRoomLoungeStage } from "@/components/rooms/RadarRoomLoungeStage";
 
 export const Route = createFileRoute("/media")({
   head: () => ({
@@ -21,25 +15,16 @@ export const Route = createFileRoute("/media")({
 function Media() {
   return (
     <div className="space-y-8 py-4 sm:py-6">
-      <section className="glass relative flex min-h-[38svh] flex-col justify-end overflow-hidden rounded-[2rem] p-6 sm:p-10 lg:p-14">
-        <Sparkles className="relative mb-auto text-gold" size={40} strokeWidth={1.5} aria-hidden />
-        <div className="relative max-w-2xl">
-          <p className="mb-3 text-xs font-semibold uppercase tracking-[0.24em] text-gold">
-            The RADAR · The RADARRoom
-          </p>
-          <h1 className="max-w-xl text-5xl font-semibold tracking-[-0.06em] sm:text-7xl">
-            Stay close to the signal.
-          </h1>
-          <p className="mt-5 max-w-lg text-sm leading-6 text-muted-foreground sm:text-base">
-            Magazine features, interviews, playlists, RADAR TV sessions, and artist discovery hosted
-            inside The RADARRoom.
-          </p>
-        </div>
-      </section>
+      <div className="space-y-3">
+        <p className="text-xs font-semibold uppercase tracking-[0.24em] text-amber-400">
+          Room 07 · The RADARRoom · Retro Culture Lounge
+        </p>
+        <h1 className="text-3xl font-semibold tracking-tight sm:text-5xl">
+          Stay close to the signal.
+        </h1>
+      </div>
 
-      <Suspense fallback={<div className="min-h-40" aria-hidden="true" />}>
-        <AnnouncementRibbon />
-      </Suspense>
+      <RadarRoomLoungeStage />
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <MediaAction

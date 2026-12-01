@@ -1,4 +1,4 @@
-import { useCallback, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Link, useRouter, useRouterState } from "@tanstack/react-router";
 import {
   Compass,
@@ -6,11 +6,13 @@ import {
   Map as MapIcon,
   MonitorSmartphone,
   Moon,
-  PhoneCall,
   Search,
   Settings,
+  SkipForward,
   Sun,
   UserRound,
+  Volume2,
+  VolumeX,
   X,
 } from "lucide-react";
 import { MochiCompanion } from "@/components/mochi/MochiCompanion";
@@ -18,6 +20,7 @@ import { StudioFloorplanMap } from "@/components/hallway/StudioFloorplanMap";
 import { TwinDoorHallway } from "@/components/hallway/TwinDoorHallway";
 import { StudioFrameProvider, useStudioFrame } from "@/components/layout/StudioFrameContext";
 import { type StudioDoorway } from "@/config/hallwayRegistry";
+import { studioAudio, type StudioAudioSnapshot } from "@/lib/studioAudio";
 import { useTheme, type ThemeMode } from "@/lib/theme";
 
 /**
@@ -44,16 +47,27 @@ function StudioAppFrame({ children }: { children: ReactNode }) {
     setMenuOpen,
     mapOpen,
     setMapOpen,
-    matrixActive,
-    setMatrixActive,
     activeWing,
     setActiveWing,
     currentAngle,
     requestWalkToDoorway,
   } = useStudioFrame();
 
+  const [audioSnap, setAudioSnap] = useState<StudioAudioSnapshot>(() => studioAudio.getSnapshot());
+
   const isHallwayHome = pathname === "/";
+  const isFullBleedRoute = isHallwayHome || pathname === "/radarmusic";
   const isDaylight = theme === "light";
+
+  useEffect(() => {
+    const unsub = studioAudio.subscribe(setAudioSnap);
+    studioAudio.initAutoPlay();
+    return unsub;
+  }, []);
+
+  useEffect(() => {
+    studioAudio.setLocation(isHallwayHome && !activeWing && !mapOpen);
+  }, [isHallwayHome, activeWing, mapOpen]);
 
   const cycleThemeMode = useCallback(() => {
     const order: ThemeMode[] = ["system", "light", "dark"];
@@ -122,8 +136,11 @@ function StudioAppFrame({ children }: { children: ReactNode }) {
       </a>
 
       {/* Room / Page Content */}
-      <main id="main-content" className={isHallwayHome ? "h-full w-full" : "studio-room-viewport"}>
-        {isHallwayHome ? (
+      <main
+        id="main-content"
+        className={isFullBleedRoute ? "h-full w-full" : "studio-room-viewport"}
+      >
+        {isFullBleedRoute ? (
           children
         ) : (
           <div className="studio-room-scroll">
@@ -142,8 +159,44 @@ function StudioAppFrame({ children }: { children: ReactNode }) {
           <MochiCompanion />
         </div>
 
-        {/* Top-Right Expandable Studio Menu */}
+        {/* Top-Right Expandable Studio Menu + Hallway Audio Control */}
         <header className="studio-hallway-topbar" aria-label="Studio Controls">
+          <div className="studio-hallway-audio-pill" data-testid="studio-audio-control">
+            <button
+              type="button"
+              onClick={() => studioAudio.toggleMute()}
+              aria-label={
+                audioSnap.muted || !audioSnap.playing
+                  ? `Unmute hallway soundtrack (${audioSnap.track.title})`
+                  : `Mute hallway soundtrack (${audioSnap.track.title})`
+              }
+              className="studio-hallway-audio-btn"
+              data-testid="studio-audio-mute"
+            >
+              {audioSnap.muted || !audioSnap.playing ? (
+                <VolumeX size={14} aria-hidden />
+              ) : (
+                <Volume2 size={14} aria-hidden />
+              )}
+              <span className="studio-hallway-audio-title">
+                {audioSnap.muted || !audioSnap.playing
+                  ? "Sound Off"
+                  : audioSnap.ducked
+                    ? `${audioSnap.track.title} · Soft`
+                    : audioSnap.track.title}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => studioAudio.nextTrack(1)}
+              aria-label="Next studio playlist track"
+              className="studio-hallway-audio-next"
+              data-testid="studio-audio-next"
+            >
+              <SkipForward size={13} aria-hidden />
+            </button>
+          </div>
+
           <div className="studio-hallway-menu-wrap">
             <button
               type="button"
@@ -241,16 +294,15 @@ function StudioAppFrame({ children }: { children: ReactNode }) {
             data-testid="studio-floating-logo"
           >
             <picture className="studio-hallway-mark">
-              {/* Animated WebP first: real alpha, ~1.9 MB, plays everywhere
-                  modern. The GIF is the fallback for older engines. */}
               <source srcSet="/media/brand/stay-aktiv-mark.webp" type="image/webp" />
               <img
                 src="/media/brand/app-icon-512.png"
                 alt="STAY AKTIV"
                 width={384}
                 height={384}
-                decoding="async"
+                decoding="sync"
                 loading="eager"
+                fetchPriority="high"
                 draggable={false}
               />
             </picture>

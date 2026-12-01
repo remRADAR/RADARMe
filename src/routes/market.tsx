@@ -14,24 +14,57 @@ export const Route = createFileRoute("/market")({
 function Market() {
   return (
     <div className="min-h-[calc(100svh-1rem)] space-y-8 py-6 sm:py-10">
-      <section className="glass relative flex min-h-[48svh] flex-col justify-end overflow-hidden rounded-[2rem] p-6 sm:p-10 lg:p-14">
-        <BriefcaseBusiness
-          className="relative mb-auto text-gold"
-          size={40}
-          strokeWidth={1.5}
-          aria-hidden
-        />
-        <div className="relative max-w-2xl">
-          <p className="mb-4 text-xs font-semibold uppercase tracking-[0.24em] text-gold">
-            RADAR services
-          </p>
-          <h1 className="max-w-xl text-5xl font-semibold tracking-[-0.06em] sm:text-7xl">
-            Build the career around the work.
-          </h1>
-          <p className="mt-5 max-w-lg text-sm leading-6 text-muted-foreground sm:text-base">
-            Explore the existing service catalogue, orders, wallet, and free-event surfaces.
-            Commerce remains demo state until a verified backend is connected.
-          </p>
+      <section className="glass relative overflow-hidden rounded-[2rem] p-6 sm:p-10 lg:p-12">
+        <div className="grid gap-6 lg:grid-cols-[1.25fr_0.95fr] lg:items-end">
+          <div className="relative">
+            <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.22em] text-gold">
+              <BriefcaseBusiness size={13} aria-hidden />
+              Room 03 · RADARStore Showroom
+            </div>
+            <h1 className="max-w-xl text-4xl font-semibold tracking-[-0.05em] sm:text-6xl">
+              Build the career around the work.
+            </h1>
+            <p className="mt-4 max-w-lg text-sm leading-6 text-muted-foreground sm:text-base">
+              A physical-style showroom for RADAR services, events, and merchandise plinths.
+              Commerce remains demo state until a verified backend is connected.
+            </p>
+          </div>
+
+          {/* Architectural Showroom Billboard & Plinth Preview */}
+          <div className="rounded-2xl border border-white/12 bg-black/45 p-5 shadow-inner">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-gold">
+              RADAR Billboard · Plinth Showcase
+            </p>
+            <div className="mt-3 grid grid-cols-3 gap-2.5 text-center">
+              <Link
+                to="/hub"
+                className="rounded-xl border border-white/10 bg-white/5 p-3 transition hover:border-gold/50"
+              >
+                <span className="block text-[10px] uppercase tracking-[0.16em] text-muted-foreground">
+                  Plinth 01
+                </span>
+                <span className="mt-1 block text-xs font-semibold">Services</span>
+              </Link>
+              <Link
+                to="/hub/orders"
+                className="rounded-xl border border-white/10 bg-white/5 p-3 transition hover:border-gold/50"
+              >
+                <span className="block text-[10px] uppercase tracking-[0.16em] text-muted-foreground">
+                  Plinth 02
+                </span>
+                <span className="mt-1 block text-xs font-semibold">Orders</span>
+              </Link>
+              <Link
+                to="/motherland/events"
+                className="rounded-xl border border-white/10 bg-white/5 p-3 transition hover:border-gold/50"
+              >
+                <span className="block text-[10px] uppercase tracking-[0.16em] text-muted-foreground">
+                  Plinth 03
+                </span>
+                <span className="mt-1 block text-xs font-semibold">Events</span>
+              </Link>
+            </div>
+          </div>
         </div>
       </section>
       <div className="grid gap-3 sm:grid-cols-3">

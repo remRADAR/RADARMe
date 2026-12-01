@@ -308,16 +308,16 @@ export function createDoorSignTexture(
   const accent = !isDark && door.accentHex.toUpperCase() === "#FFFFFF" ? "#18181b" : door.accentHex;
 
   const bg = ctx.createLinearGradient(0, 0, 0, h);
-  bg.addColorStop(0, isDark ? "#15161d" : "#ffffff");
-  bg.addColorStop(1, isDark ? "#0b0c11" : "#f1f2f4");
+  bg.addColorStop(0, isDark ? "#15161d" : "#221e1b");
+  bg.addColorStop(1, isDark ? "#0b0c11" : "#151311");
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, w, h);
 
-  ctx.strokeStyle = accent;
-  ctx.lineWidth = 3;
+  ctx.strokeStyle = isDark ? accent : "#d6b26e";
+  ctx.lineWidth = 4;
   ctx.strokeRect(7, 7, w - 14, h - 14);
 
-  ctx.fillStyle = accent;
+  ctx.fillStyle = isDark ? accent : "#d6b26e";
   ctx.font = '500 20px "DM Mono", monospace';
   const tag = door.isExit
     ? "EXIT · LEAVES RADARME"
@@ -327,7 +327,7 @@ export function createDoorSignTexture(
   ctx.fillText(tag, 30, 46);
 
   const lines = door.signLabel.split("\n");
-  ctx.fillStyle = isDark ? "#ffffff" : "#18181b";
+  ctx.fillStyle = "#ffffff";
   ctx.font = '600 44px "Oswald", "Archivo", sans-serif';
   ctx.fillText(lines[0].toUpperCase(), 30, 108, w - 60);
   if (lines[1]) {
@@ -335,11 +335,11 @@ export function createDoorSignTexture(
     ctx.fillText(lines[1].toUpperCase(), 30, 146, w - 60);
   }
 
-  ctx.fillStyle = isDark ? "rgba(255,255,255,0.72)" : "rgba(24,24,27,0.7)";
+  ctx.fillStyle = "rgba(255,255,255,0.78)";
   ctx.font = '400 20px "Newsreader", Georgia, serif';
   ctx.fillText(door.subtitle, 30, 190, w - 60);
 
-  ctx.fillStyle = accent;
+  ctx.fillStyle = isDark ? accent : "#d6b26e";
   ctx.font = '500 18px "DM Mono", monospace';
   ctx.fillText(door.isExit ? "CLICK TO LEAVE →" : "CLICK TO ENTER →", 30, 226);
 
@@ -365,21 +365,31 @@ export function createFrameLabelTexture(
   canvas.height = h;
   const ctx = canvas.getContext("2d")!;
 
-  const ink = isDark ? "#ffffff" : "#18181b";
-  const muted = isDark ? "rgba(255,255,255,0.66)" : "rgba(24,24,27,0.62)";
-
   ctx.clearRect(0, 0, w, h);
+
+  // Subtle architectural museum plaque card so titles read sharply in Day & Night
+  ctx.fillStyle = isDark ? "rgba(12, 14, 20, 0.84)" : "rgba(255, 255, 255, 0.92)";
+  ctx.strokeStyle = isDark ? "rgba(255, 255, 255, 0.22)" : "rgba(24, 24, 27, 0.18)";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(6, 8, w - 12, h - 16, 14);
+  ctx.fill();
+  ctx.stroke();
+
+  const ink = isDark ? "#f8fafc" : "#14151a";
+  const muted = isDark ? "rgba(226, 232, 240, 0.78)" : "rgba(24, 24, 27, 0.72)";
+
   ctx.fillStyle = ink;
-  ctx.font = '500 40px "Newsreader", Georgia, serif';
-  ctx.fillText(frame.title, 16, 62);
+  ctx.font = '600 38px "Newsreader", Georgia, serif';
+  ctx.fillText(frame.title, 26, 66, w - 52);
 
   ctx.fillStyle = muted;
-  ctx.font = 'italic 400 30px "Newsreader", Georgia, serif';
-  ctx.fillText(frame.artist, 16, 112);
+  ctx.font = 'italic 400 28px "Newsreader", Georgia, serif';
+  ctx.fillText(frame.artist, 26, 114, w - 52);
 
-  ctx.fillStyle = isDark ? "rgba(255,255,255,0.9)" : "#27272a";
-  ctx.font = '400 22px "DM Mono", monospace';
-  ctx.fillText(`${frame.era} · #${frame.number}`, 16, 160);
+  ctx.fillStyle = isDark ? "rgba(255, 255, 255, 0.88)" : "#27272a";
+  ctx.font = '500 22px "DM Mono", monospace';
+  ctx.fillText(`${frame.era} · #${frame.number}`, 26, 160, w - 52);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;

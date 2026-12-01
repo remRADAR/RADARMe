@@ -10,6 +10,11 @@ import {
   type SceneFrame,
 } from "@/config/hallwayScene";
 import {
+  computeBirdPassState,
+  computeWallArcSpans,
+  shouldReportPillMove,
+} from "@/lib/hallwayGeometry";
+import {
   HALLWAY_FRAME_H,
   HALLWAY_FRAME_W,
   HALLWAY_FRAME_Y,
@@ -32,10 +37,18 @@ import type { Theme } from "@/lib/theme";
 import {
   createBirdTexture,
   createDoorSignTexture,
-  createFrameLabelTexture,
   createSigilTexture,
   createSkyTexture,
 } from "./hallwayTextures";
+import {
+  createAcousticWallTextures,
+  createContactShadowTexture,
+  createDoorFloorGlowTexture,
+  createDrapeTexture,
+  createFloorTextures,
+  DAY_PALETTE,
+  NIGHT_PALETTE,
+} from "./studioTextures";
 
 export interface ScreenRect {
   left: number;
@@ -53,6 +66,7 @@ export interface MatrixScreenAnchor {
 export interface StudioHallwayHandle {
   stepSlot: (direction: 1 | -1) => void;
   focusById: (id: string) => void;
+  openDoorAndEnter: (doorId: string) => void;
   stepBack: () => void;
   getCurrentAngle: () => number;
   toggleLookBack: () => void;
@@ -90,18 +104,6 @@ function detectSoftwareWebGL(): boolean {
     const ext = gl.getExtension("WEBGL_debug_renderer_info");
     const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
     const gpu = String(gl.getParameter(param) ?? "");
-    /*
-     * Deliberately NOT calling WEBGL_lose_context.loseContext() on this
-     * probe. It used to, and in headless Chromium (SwiftShader) force-losing
-     * a throwaway context is enough to take the renderer process down — e2e
-     * saw it as "Protocol error: session closed" right after navigation.
-     * The probe canvas is never attached to the DOM, so its context is
-     * reclaimed along with the canvas; there is nothing to force.
-     *
-     * The result is memoised: the probe used to build a fresh context on
-     * every mount, which is both wasteful and another way to exhaust the
-     * browser's context budget.
-     */
     softwareGlProbe = /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
     return softwareGlProbe;
   } catch {
@@ -110,6 +112,25 @@ function detectSoftwareWebGL(): boolean {
 }
 
 const _v = new THREE.Vector3();
+const _box = new THREE.Box3();
+
+function applyCoverFit(tex: THREE.Texture, targetAspect: number) {
+  const img = tex.image as { width?: number; height?: number } | undefined;
+  const iw = img?.width ?? 0;
+  const ih = img?.height ?? 0;
+  if (iw <= 0 || ih <= 0) return;
+  const imgAspect = iw / ih;
+  if (imgAspect > targetAspect) {
+    const scale = targetAspect / imgAspect;
+    tex.repeat.set(scale, 1);
+    tex.offset.set((1 - scale) / 2, 0);
+  } else {
+    const scale = imgAspect / targetAspect;
+    tex.repeat.set(1, scale);
+    tex.offset.set(0, (1 - scale) / 2);
+  }
+  tex.needsUpdate = true;
+}
 
 export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DProps>(
   function StudioHallway3D(props, ref) {
@@ -160,6 +181,7 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
     const apiRef = useRef<StudioHallwayHandle>({
       stepSlot: () => {},
       focusById: () => {},
+      openDoorAndEnter: () => {},
       stepBack: () => {},
       getCurrentAngle: () => 0,
       toggleLookBack: () => {},
@@ -169,6 +191,7 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
     useImperativeHandle(ref, () => ({
       stepSlot: (d) => apiRef.current.stepSlot(d),
       focusById: (id) => apiRef.current.focusById(id),
+      openDoorAndEnter: (id) => apiRef.current.openDoorAndEnter(id),
       stepBack: () => apiRef.current.stepBack(),
       getCurrentAngle: () => apiRef.current.getCurrentAngle(),
       toggleLookBack: () => apiRef.current.toggleLookBack(),
@@ -199,19 +222,20 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
       };
 
       /* ------------------------------------------------------------ */
-      /* Renderer                                                      */
+      /* Renderer (with Stencil Buffer for Window-Only Exterior View)  */
       /* ------------------------------------------------------------ */
 
       const renderer = new THREE.WebGLRenderer({
         antialias: !isSoftwareGl,
         powerPreference: "high-performance",
         alpha: false,
-        stencil: false,
+        stencil: true,
       });
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.05;
+      renderer.toneMappingExposure = 0.96;
       renderer.shadowMap.enabled = false;
+      renderer.autoClear = false;
 
       const initialW = container.clientWidth || window.innerWidth;
       const initialH = container.clientHeight || window.innerHeight;
@@ -221,11 +245,20 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
       container.innerHTML = "";
       container.appendChild(renderer.domElement);
 
+      // 4 clean render passes:
+      // 1. hallwayScene  -> opaque architectural walls, floor, ceiling, doors, frames, mullions
+      // 2. portalScene   -> depth-tested invisible window masks writing stencil = 1
+      // 3. exteriorScene -> sky dome, city horizon, sun/moon, occasional birds ONLY where stencil === 1
+      // 4. glassScene    -> linen side drapes & translucent glass reflections inside stencil === 1
       const scene = new THREE.Scene();
+      const portalScene = new THREE.Scene();
+      const exteriorScene = new THREE.Scene();
+      const glassScene = new THREE.Scene();
+
       const camera = new THREE.PerspectiveCamera(
         fovForViewport(initialW, initialH),
         initialW / initialH,
-        0.05,
+        0.22,
         140,
       );
 
@@ -233,6 +266,7 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
       const roomEnv = new RoomEnvironment();
       const envTarget = pmrem.fromScene(roomEnv, 0.04);
       scene.environment = envTarget.texture;
+      glassScene.environment = envTarget.texture;
       roomEnv.dispose();
       pmrem.dispose();
       track(envTarget);
@@ -240,129 +274,172 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
       const maxAniso = renderer.capabilities.getMaxAnisotropy();
 
       /* ------------------------------------------------------------ */
-      /* Time of day                                                   */
+      /* Time of day & Initial Theme Resolution                        */
       /* ------------------------------------------------------------ */
 
       let tod = computeTimeOfDay();
       cbRef.current.onTimeOfDay?.(tod);
 
+      let currentTheme: Theme =
+        typeof document !== "undefined" && document.documentElement.classList.contains("light")
+          ? "light"
+          : theme;
+      const isDark = () => currentTheme === "dark";
+      const initialPalette = isDark() ? NIGHT_PALETTE : DAY_PALETTE;
+
+      scene.background = new THREE.Color(initialPalette.bgHex);
+      scene.fog = new THREE.FogExp2(initialPalette.fogHex, 0.011);
+
       /* ------------------------------------------------------------ */
-      /* Materials                                                     */
+      /* Procedural Architectural Textures & Materials                 */
       /* ------------------------------------------------------------ */
 
-      const isDark = () => theme === "dark";
+      const floorTextures = createFloorTextures(maxAniso);
+      track(floorTextures.map);
+      track(floorTextures.roughnessMap);
+
+      const wallTextures = createAcousticWallTextures(maxAniso);
+      track(wallTextures.map);
+      track(wallTextures.bumpMap);
+
+      const drapeTex = track(createDrapeTexture(maxAniso));
+      const poolTex = track(createDoorFloorGlowTexture());
 
       const floorMat = track(
         new THREE.MeshPhysicalMaterial({
-          // A gallery floor, not a lightbox: the old 0xd8c6ae with clearcoat
-          // under a 2.1-intensity sun clipped to pure white.
-          color: isDark() ? 0x241d17 : 0x9c8a72,
-          roughness: 0.42,
+          color: isDark() ? 0x6c5949 : 0xc6b097,
+          map: floorTextures.map,
+          roughnessMap: floorTextures.roughnessMap,
+          roughness: 0.48,
           metalness: 0.04,
-          clearcoat: 0.35,
-          clearcoatRoughness: 0.3,
+          clearcoat: 0.28,
+          clearcoatRoughness: 0.34,
         }),
       );
 
-      const wallMat = track(
+      // Outer wall (`BackSide`) faces INWARD toward corridor camera -> 100% solid opaque plaster
+      const outerWallMat = track(
         new THREE.MeshStandardMaterial({
-          color: isDark() ? 0x3a3740 : 0xf2f0ec,
+          color: isDark() ? 0x56525e : 0xebe6dd,
+          map: wallTextures.map,
+          bumpMap: wallTextures.bumpMap,
+          bumpScale: 0.014,
           roughness: 0.86,
           metalness: 0.02,
+          side: THREE.BackSide,
         }),
       );
 
-      const galleryMat = track(
+      // Inner windowed wall (`FrontSide`) faces OUTWARD toward corridor camera -> solid piers & jambs
+      const innerWallMat = track(
         new THREE.MeshStandardMaterial({
-          color: isDark() ? 0x2f2c34 : 0xe8e4dc,
-          roughness: 0.9,
+          color: isDark() ? 0x4b4752 : 0xe4dfd6,
+          map: wallTextures.map,
+          bumpMap: wallTextures.bumpMap,
+          bumpScale: 0.014,
+          roughness: 0.88,
           metalness: 0.02,
+          side: THREE.FrontSide,
         }),
       );
 
       const walnutMat = track(
         new THREE.MeshPhysicalMaterial({
-          color: 0x2e231b,
+          color: 0x30241b,
           roughness: 0.42,
           metalness: 0.08,
-          clearcoat: 0.32,
+          clearcoat: 0.3,
           clearcoatRoughness: 0.34,
+        }),
+      );
+
+      const outerWalnutMat = track(
+        new THREE.MeshPhysicalMaterial({
+          color: 0x30241b,
+          roughness: 0.42,
+          metalness: 0.08,
+          clearcoat: 0.3,
+          clearcoatRoughness: 0.34,
+          side: THREE.BackSide,
+        }),
+      );
+
+      const alcoveBackMat = track(
+        new THREE.MeshStandardMaterial({
+          color: 0x16141a,
+          roughness: 0.78,
+          metalness: 0.05,
         }),
       );
 
       const brassMat = track(
         new THREE.MeshPhysicalMaterial({
-          color: 0xb08d4e,
+          color: 0xb59150,
           roughness: 0.28,
-          metalness: 0.92,
+          metalness: 0.9,
           clearcoat: 0.4,
         }),
       );
 
       const trimMat = track(
         new THREE.MeshStandardMaterial({
-          color: isDark() ? 0xe8e6e2 : 0xffffff,
-          roughness: 0.4,
-          metalness: 0.3,
+          color: isDark() ? 0xdcd9d4 : 0xfaf8f5,
+          roughness: 0.42,
+          metalness: 0.26,
         }),
       );
 
       const coveMat = track(
         new THREE.MeshStandardMaterial({
           color: 0xffffff,
-          emissive: 0xfff4e0,
-          emissiveIntensity: isDark() ? 1.1 : 0.5,
+          emissive: 0xfff3de,
+          emissiveIntensity: initialPalette.coveIntensity,
           roughness: 0.3,
         }),
       );
 
-      const glassMat = track(
-        new THREE.MeshPhysicalMaterial({
-          color: 0xdfeaf5,
-          roughness: 0.06,
-          metalness: 0.0,
-          transparent: true,
-          opacity: 0.1,
-          side: THREE.DoubleSide,
-          depthWrite: false,
+      const ceilingMat = track(
+        new THREE.MeshStandardMaterial({
+          color: isDark() ? 0x171922 : 0xebe8e1,
+          roughness: 0.92,
+          metalness: 0.02,
+          side: THREE.FrontSide,
         }),
       );
 
       /* ------------------------------------------------------------ */
-      /* Shell: floor, ceiling, walls                                  */
+      /* Solid Corridor Shell: Annular Floor, Ceiling & Solid Walls    */
       /* ------------------------------------------------------------ */
 
-      const floorGeo = track(new THREE.CircleGeometry(HALLWAY_R_OUTER + 0.2, 128));
+      const floorGeo = track(
+        new THREE.RingGeometry(HALLWAY_R_INNER - 0.14, HALLWAY_R_OUTER + 0.24, 128),
+      );
       const floor = new THREE.Mesh(floorGeo, floorMat);
       floor.rotation.x = -Math.PI / 2;
       scene.add(floor);
 
-      const ceilingMat = track(
-        new THREE.MeshStandardMaterial({
-          color: isDark() ? 0x14151b : 0xf6f5f2,
-          roughness: 0.95,
-        }),
+      const ceilingGeo = track(
+        new THREE.RingGeometry(HALLWAY_R_INNER - 0.14, HALLWAY_R_OUTER + 0.24, 128),
       );
-      const ceilingGeo = track(new THREE.CircleGeometry(HALLWAY_R_OUTER + 0.2, 128));
       const ceiling = new THREE.Mesh(ceilingGeo, ceilingMat);
-      ceiling.rotation.x = -Math.PI / 2;
+      // Faces -Y downward into the corridor so the ceiling is solid from inside
+      ceiling.rotation.x = Math.PI / 2;
       ceiling.position.y = HALLWAY_WALL_HEIGHT;
       scene.add(ceiling);
 
-      const addArc = (
+      const addArcWall = (
         thStart: number,
         thEnd: number,
         yBottom: number,
         yTop: number,
         radius: number,
         material: THREE.Material,
-        inward: boolean,
       ) => {
         const span = thEnd - thStart;
         if (span <= 0.0015) return;
         const height = yTop - yBottom;
         if (height <= 0.001) return;
-        const segs = Math.max(3, Math.ceil((span / (Math.PI * 2)) * 160));
+        const segs = Math.max(3, Math.ceil((span / (Math.PI * 2)) * 72));
         const geo = track(
           new THREE.CylinderGeometry(
             radius,
@@ -377,31 +454,28 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
         );
         const mesh = new THREE.Mesh(geo, material);
         mesh.position.y = yBottom + height / 2;
-        if (inward) mesh.scale.x = -1;
         scene.add(mesh);
       };
 
       const DOOR_HEIGHT = 2.95;
 
       const doorOpenings = scene3d.doors
-        .map((d) => ({ start: d.angle - d.halfWidth, end: d.angle + d.halfWidth }))
+        .map((d) => ({
+          start: d.angle - d.halfWidth,
+          end: d.angle + d.halfWidth,
+          yBottom: 0,
+          yTop: DOOR_HEIGHT,
+        }))
         .sort((a, b) => a.start - b.start);
 
-      let cursor = 0;
-      for (const opening of doorOpenings) {
-        addArc(cursor, opening.start, 0, HALLWAY_WALL_HEIGHT, HALLWAY_R_OUTER, wallMat, false);
-        addArc(
-          opening.start,
-          opening.end,
-          DOOR_HEIGHT,
-          HALLWAY_WALL_HEIGHT,
-          HALLWAY_R_OUTER,
-          wallMat,
-          false,
-        );
-        cursor = opening.end;
+      for (const span of computeWallArcSpans(HALLWAY_WALL_HEIGHT, doorOpenings, true)) {
+        addArcWall(span.start, span.end, span.yBottom, span.yTop, HALLWAY_R_OUTER, outerWallMat);
       }
-      addArc(cursor, Math.PI * 2, 0, HALLWAY_WALL_HEIGHT, HALLWAY_R_OUTER, wallMat, false);
+
+      // Baseboards: solid around the outer wall (except doorways) and continuous on inner wall
+      for (const span of computeWallArcSpans(0.2, doorOpenings, false)) {
+        addArcWall(span.start, span.end, 0, 0.2, HALLWAY_R_OUTER - 0.04, outerWalnutMat);
+      }
 
       const winOpenings = scene3d.windows
         .map((w) => {
@@ -409,39 +483,20 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
           return {
             start: w.angle - half,
             end: w.angle + half,
-            sill: w.sillY,
-            top: w.sillY + w.height,
+            yBottom: w.sillY,
+            yTop: w.sillY + w.height,
           };
         })
         .sort((a, b) => a.start - b.start);
 
-      let icursor = 0;
-      for (const o of winOpenings) {
-        addArc(icursor, o.start, 0, HALLWAY_WALL_HEIGHT, HALLWAY_R_INNER, galleryMat, true);
-        addArc(o.start, o.end, 0, o.sill, HALLWAY_R_INNER, galleryMat, true);
-        addArc(o.start, o.end, o.top, HALLWAY_WALL_HEIGHT, HALLWAY_R_INNER, galleryMat, true);
-        icursor = o.end;
+      for (const span of computeWallArcSpans(HALLWAY_WALL_HEIGHT, winOpenings, true)) {
+        addArcWall(span.start, span.end, span.yBottom, span.yTop, HALLWAY_R_INNER, innerWallMat);
       }
-      addArc(icursor, Math.PI * 2, 0, HALLWAY_WALL_HEIGHT, HALLWAY_R_INNER, galleryMat, true);
-
-      const baseGeo = track(
-        new THREE.CylinderGeometry(
-          HALLWAY_R_OUTER - 0.05,
-          HALLWAY_R_OUTER - 0.05,
-          0.2,
-          128,
-          1,
-          true,
-        ),
-      );
-      const base = new THREE.Mesh(baseGeo, walnutMat);
-      base.position.y = 0.1;
-      scene.add(base);
 
       const innerBaseGeo = track(
         new THREE.CylinderGeometry(
-          HALLWAY_R_INNER + 0.05,
-          HALLWAY_R_INNER + 0.05,
+          HALLWAY_R_INNER + 0.04,
+          HALLWAY_R_INNER + 0.04,
           0.2,
           128,
           1,
@@ -450,7 +505,6 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
       );
       const innerBase = new THREE.Mesh(innerBaseGeo, walnutMat);
       innerBase.position.y = 0.1;
-      innerBase.scale.x = -1;
       scene.add(innerBase);
 
       const coveOuter = new THREE.Mesh(
@@ -482,7 +536,7 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
       }
 
       /* ------------------------------------------------------------ */
-      /* Exterior: sky dome + birds                                    */
+      /* Exterior Vista (Stencil-Gated ONLY Through Inner Windows)     */
       /* ------------------------------------------------------------ */
 
       const skyMat = track(
@@ -490,51 +544,66 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
           map: track(createSkyTexture(tod, maxAniso)),
           side: THREE.BackSide,
           fog: false,
+          depthTest: false,
+          depthWrite: false,
+          stencilWrite: true,
+          stencilWriteMask: 0x00,
+          stencilFuncMask: 0xff,
+          stencilRef: 1,
+          stencilFunc: THREE.EqualStencilFunc,
+          stencilFail: THREE.KeepStencilOp,
+          stencilZFail: THREE.KeepStencilOp,
+          stencilZPass: THREE.KeepStencilOp,
         }),
       );
-      const skyGeo = track(new THREE.CylinderGeometry(46, 46, 60, 128, 1, true));
+      const skyGeo = track(new THREE.CylinderGeometry(46, 46, 62, 128, 1, true));
       const skyMesh = new THREE.Mesh(skyGeo, skyMat);
-      // The painted horizon sits at v≈0.38 from the bottom of the texture, so
-      // the cylinder centre must be 0.12 × height above eye level for the
-      // skyline to land on the floor line.
-      skyMesh.position.y = 1.6 + 0.12 * 60;
-      scene.add(skyMesh);
+      skyMesh.position.y = 1.6 + 0.12 * 62;
+      exteriorScene.add(skyMesh);
 
+      const birdTex = track(createBirdTexture());
       const birdMat = track(
         new THREE.MeshBasicMaterial({
-          map: track(createBirdTexture()),
+          map: birdTex,
           transparent: true,
+          opacity: 0.88,
           depthWrite: false,
           side: THREE.DoubleSide,
           fog: false,
+          stencilWrite: true,
+          stencilWriteMask: 0x00,
+          stencilFuncMask: 0xff,
+          stencilRef: 1,
+          stencilFunc: THREE.EqualStencilFunc,
+          stencilFail: THREE.KeepStencilOp,
+          stencilZFail: THREE.KeepStencilOp,
+          stencilZPass: THREE.KeepStencilOp,
         }),
       );
-      const birdGeo = track(new THREE.PlaneGeometry(1.5, 1.5));
-      const BIRD_COUNT = 18;
+      const birdGeo = track(new THREE.PlaneGeometry(1.35, 1.35));
+      const FLOCK_SIZE = 5;
       const birds: Array<{
         mesh: THREE.Mesh;
         radius: number;
-        speed: number;
-        phase: number;
-        y: number;
-        bob: number;
+        angOffset: number;
+        yOffset: number;
+        bobPhase: number;
       }> = [];
-      for (let i = 0; i < BIRD_COUNT; i++) {
+      for (let i = 0; i < FLOCK_SIZE; i++) {
         const mesh = new THREE.Mesh(birdGeo, birdMat);
         mesh.visible = false;
-        scene.add(mesh);
+        exteriorScene.add(mesh);
         birds.push({
           mesh,
-          radius: 26 + (i % 5) * 3.2,
-          speed: 0.055 + (i % 7) * 0.012,
-          phase: (i / BIRD_COUNT) * Math.PI * 2,
-          y: 7 + (i % 6) * 1.5,
-          bob: (i % 4) * 0.7,
+          radius: 30 + i * 2.1,
+          angOffset: (i - 2) * 0.045,
+          yOffset: (i % 3) * 0.75,
+          bobPhase: i * 1.15,
         });
       }
 
       /* ------------------------------------------------------------ */
-      /* Doors                                                         */
+      /* Doors & Solid Recessed Vestibules                             */
       /* ------------------------------------------------------------ */
 
       interface DoorRig {
@@ -549,20 +618,25 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
         focus: number;
         closeAmt: number;
         closing: boolean;
+        openAmt: number;
+        opening: boolean;
       }
       const doorRigs: DoorRig[] = [];
       const interactables: THREE.Mesh[] = [];
       const anchorById = new Map<string, SceneAnchor>();
       const planeById = new Map<string, THREE.Mesh>();
 
-      const jambGeo = track(new THREE.BoxGeometry(0.16, DOOR_HEIGHT, 0.3));
-      const headerGeo = track(new THREE.BoxGeometry(2.1, 0.2, 0.32));
+      const jambGeo = track(new THREE.BoxGeometry(0.16, DOOR_HEIGHT, 0.34));
+      const headerGeo = track(new THREE.BoxGeometry(2.1, 0.2, 0.34));
+      const alcoveSideGeo = track(new THREE.BoxGeometry(0.14, DOOR_HEIGHT, 0.55));
+      const alcoveBackGeo = track(new THREE.PlaneGeometry(1.88, DOOR_HEIGHT));
+      const alcoveTopGeo = track(new THREE.PlaneGeometry(1.88, 0.55));
       const leafGeo = track(new THREE.BoxGeometry(1.5, 2.72, 0.08));
       const kickGeo = track(new THREE.BoxGeometry(1.46, 0.22, 0.09));
       const handleGeo = track(new THREE.BoxGeometry(0.2, 0.04, 0.08));
       const portalGeo = track(new THREE.PlaneGeometry(1.62, 2.8));
       const signGeo = track(new THREE.PlaneGeometry(1.7, 0.58));
-      const glowGeo = track(new THREE.PlaneGeometry(2.6, 2.6));
+      const glowGeo = track(new THREE.PlaneGeometry(2.8, 2.8));
       const hitGeo = track(new THREE.BoxGeometry(2.1, 3.2, 0.5));
       const thresholdGeo = track(new THREE.BoxGeometry(1.9, 0.03, 0.4));
       const sconceGeo = track(new THREE.BoxGeometry(1.1, 0.05, 0.16));
@@ -586,30 +660,46 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
         th.position.set(0, 0.02, 0.12);
         group.add(th);
 
+        // Solid architectural vestibule behind each door opening (never exposes sky void)
+        const alcL = new THREE.Mesh(alcoveSideGeo, alcoveBackMat);
+        alcL.position.set(-0.9, DOOR_HEIGHT / 2, -0.24);
+        group.add(alcL);
+        const alcR = new THREE.Mesh(alcoveSideGeo, alcoveBackMat);
+        alcR.position.set(0.9, DOOR_HEIGHT / 2, -0.24);
+        group.add(alcR);
+        const alcTop = new THREE.Mesh(alcoveTopGeo, alcoveBackMat);
+        alcTop.rotation.x = Math.PI / 2;
+        alcTop.position.set(0, DOOR_HEIGHT - 0.05, -0.24);
+        group.add(alcTop);
+        const alcBack = new THREE.Mesh(alcoveBackGeo, alcoveBackMat);
+        alcBack.position.set(0, DOOR_HEIGHT / 2, -0.46);
+        group.add(alcBack);
+
         const portalMat = track(
           new THREE.MeshBasicMaterial({
             color: door.accentHex,
             transparent: true,
-            opacity: 0.2,
+            opacity: 0.24,
             depthWrite: false,
           }),
         );
         const portal = new THREE.Mesh(portalGeo, portalMat);
-        portal.position.set(0, 1.42, 0.02);
+        portal.position.set(0, 1.42, -0.43);
         group.add(portal);
 
         const glowMat = track(
           new THREE.MeshBasicMaterial({
             color: door.accentHex,
+            map: poolTex,
             transparent: true,
-            opacity: 0.1,
+            opacity: 0.22,
             depthWrite: false,
             blending: THREE.AdditiveBlending,
           }),
         );
         const glow = new THREE.Mesh(glowGeo, glowMat);
         glow.rotation.x = -Math.PI / 2;
-        glow.position.set(0, 0.025, 1.1);
+        glow.position.set(0, 0.02, 1.15);
         group.add(glow);
 
         const leafPivot = new THREE.Group();
@@ -619,7 +709,7 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
         leaf.position.set(0.75, 0, 0);
         leafPivot.add(leaf);
         const kick = new THREE.Mesh(kickGeo, brassMat);
-        kick.position.set(0.75, -1.24, 0.01);
+        kick.position.set(0.75, -1.24, 0.015);
         leafPivot.add(kick);
         const handle = new THREE.Mesh(handleGeo, brassMat);
         handle.position.set(1.34, -0.02, 0.07);
@@ -668,172 +758,372 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
           focus: 0,
           closeAmt: 0,
           closing: false,
+          openAmt: 0,
+          opening: false,
         });
       }
 
       /* ------------------------------------------------------------ */
-      /* Wall images                                                   */
+      /* Wall Frames (Museum Molding, Wall Shadow, Mat, Glass & Lamp)  */
       /* ------------------------------------------------------------ */
 
       interface FrameRig {
         frame: SceneFrame;
         group: THREE.Group;
         bezelMat: THREE.MeshPhysicalMaterial;
+        lampWashMat: THREE.MeshBasicMaterial;
         hover: number;
         focus: number;
       }
       const frameRigs: FrameRig[] = [];
       const texLoader = new THREE.TextureLoader();
       const texCache = new Map<string, THREE.Texture>();
+      const artW = HALLWAY_FRAME_W - 0.16;
+      const artH = HALLWAY_FRAME_H - 0.18;
+      const artTargetAspect = artW / artH;
 
-      const bezelGeo = track(
-        new THREE.BoxGeometry(HALLWAY_FRAME_W + 0.1, HALLWAY_FRAME_H + 0.1, 0.07),
+      const outerFrameW = HALLWAY_FRAME_W + 0.14;
+      const outerFrameH = HALLWAY_FRAME_H + 0.14;
+      const railThick = 0.075;
+      const railDepth = 0.074;
+
+      const frameShadowTex = track(createContactShadowTexture());
+      const frameShadowMat = track(
+        new THREE.MeshBasicMaterial({
+          map: frameShadowTex,
+          transparent: true,
+          opacity: 0.42,
+          depthWrite: false,
+        }),
       );
-      const matGeo = track(new THREE.PlaneGeometry(HALLWAY_FRAME_W + 0.02, HALLWAY_FRAME_H + 0.02));
-      const artGeo = track(new THREE.PlaneGeometry(HALLWAY_FRAME_W - 0.12, HALLWAY_FRAME_H - 0.12));
-      const labelGeo = track(new THREE.PlaneGeometry(1.0, 0.31));
+      const frameShadowGeo = track(new THREE.PlaneGeometry(outerFrameW + 0.28, outerFrameH + 0.28));
+
+      const railHorizGeo = track(new THREE.BoxGeometry(outerFrameW, railThick, railDepth));
+      const railVertGeo = track(new THREE.BoxGeometry(railThick, HALLWAY_FRAME_H, railDepth));
+      const filletHorizGeo = track(new THREE.BoxGeometry(artW + 0.02, 0.014, 0.016));
+      const filletVertGeo = track(new THREE.BoxGeometry(0.014, artH + 0.02, 0.016));
+
+      const matGeo = track(new THREE.PlaneGeometry(HALLWAY_FRAME_W, HALLWAY_FRAME_H));
+      const artGeo = track(new THREE.PlaneGeometry(artW, artH));
+      const frameGlassGeo = track(
+        new THREE.PlaneGeometry(HALLWAY_FRAME_W - 0.02, HALLWAY_FRAME_H - 0.02),
+      );
+
+      const lampStemGeo = track(new THREE.BoxGeometry(0.018, 0.024, 0.16));
+      const lampHoodGeo = track(new THREE.BoxGeometry(0.68, 0.042, 0.088));
+      const lampWashGeo = track(new THREE.PlaneGeometry(HALLWAY_FRAME_W + 0.1, 0.85));
+
       const matBoardMat = track(
-        new THREE.MeshStandardMaterial({ color: 0xf6f2ea, roughness: 0.92 }),
+        new THREE.MeshStandardMaterial({ color: 0xf4efe6, roughness: 0.92, metalness: 0.01 }),
+      );
+      const frameGlassMat = track(
+        new THREE.MeshPhysicalMaterial({
+          color: 0xeef6ff,
+          roughness: 0.07,
+          metalness: 0.08,
+          clearcoat: 1.0,
+          clearcoatRoughness: 0.08,
+          transparent: true,
+          opacity: 0.085,
+          depthWrite: false,
+        }),
       );
 
       for (const frame of scene3d.frames) {
         const group = new THREE.Group();
-        const r = HALLWAY_R_OUTER - 0.04;
+        // Stand slightly inside cylinder sagitta so edges never clip curved wall
+        const r = HALLWAY_R_OUTER - 0.05;
         group.position.set(r * Math.cos(frame.angle), 0, r * Math.sin(frame.angle));
         group.lookAt(0, 0, 0);
 
+        const wallShadow = new THREE.Mesh(frameShadowGeo, frameShadowMat);
+        wallShadow.position.set(0, HALLWAY_FRAME_Y - 0.02, 0.008);
+        group.add(wallShadow);
+
         const bezelMat = track(
           new THREE.MeshPhysicalMaterial({
-            color: 0x1a1a1e,
-            emissive: 0xffffff,
+            color: 0x201915,
+            emissive: 0xfff3d8,
             emissiveIntensity: 0,
-            roughness: 0.24,
-            metalness: 0.8,
-            clearcoat: 0.5,
+            roughness: 0.3,
+            metalness: 0.42,
+            clearcoat: 0.38,
+            clearcoatRoughness: 0.28,
           }),
         );
-        const bezel = new THREE.Mesh(bezelGeo, bezelMat);
-        bezel.position.set(0, HALLWAY_FRAME_Y, 0.05);
-        group.add(bezel);
 
+        // 4 architectural rails forming a recessed rabbet around mat & artwork
+        const railTop = new THREE.Mesh(railHorizGeo, bezelMat);
+        railTop.position.set(0, HALLWAY_FRAME_Y + (outerFrameH - railThick) / 2, railDepth / 2);
+        group.add(railTop);
+        const railBottom = new THREE.Mesh(railHorizGeo, bezelMat);
+        railBottom.position.set(0, HALLWAY_FRAME_Y - (outerFrameH - railThick) / 2, railDepth / 2);
+        group.add(railBottom);
+        const railLeft = new THREE.Mesh(railVertGeo, bezelMat);
+        railLeft.position.set(-(outerFrameW - railThick) / 2, HALLWAY_FRAME_Y, railDepth / 2);
+        group.add(railLeft);
+        const railRight = new THREE.Mesh(railVertGeo, bezelMat);
+        railRight.position.set((outerFrameW - railThick) / 2, HALLWAY_FRAME_Y, railDepth / 2);
+        group.add(railRight);
+
+        // Archival mat board sits cleanly recessed inside the molding
         const board = new THREE.Mesh(matGeo, matBoardMat);
-        board.position.set(0, HALLWAY_FRAME_Y, 0.085);
+        board.position.set(0, HALLWAY_FRAME_Y, 0.036);
         group.add(board);
 
+        // Slim brushed-brass inner bevel fillet framing the photograph
+        const filT = new THREE.Mesh(filletHorizGeo, brassMat);
+        filT.position.set(0, HALLWAY_FRAME_Y + artH / 2 + 0.007, 0.044);
+        group.add(filT);
+        const filB = new THREE.Mesh(filletHorizGeo, brassMat);
+        filB.position.set(0, HALLWAY_FRAME_Y - artH / 2 - 0.007, 0.044);
+        group.add(filB);
+        const filL = new THREE.Mesh(filletVertGeo, brassMat);
+        filL.position.set(-artW / 2 - 0.007, HALLWAY_FRAME_Y, 0.044);
+        group.add(filL);
+        const filR = new THREE.Mesh(filletVertGeo, brassMat);
+        filR.position.set(artW / 2 + 0.007, HALLWAY_FRAME_Y, 0.044);
+        group.add(filR);
+
         const artMat = track(
-          new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5, metalness: 0.03 }),
+          new THREE.MeshStandardMaterial({
+            color: 0xffffff,
+            roughness: 0.36,
+            metalness: 0.02,
+            emissive: 0xfff8ef,
+            emissiveIntensity: 0.04,
+          }),
         );
         let tex = texCache.get(frame.imageUrl);
         if (!tex) {
           tex = track(
-            texLoader.load(frame.imageUrl, (loaded) => {
-              // Cover-fit: crop the image to the frame's aspect instead of
-              // stretching it. The hero series is 9:16 portrait; the frames
-              // are taller than wide but not that tall, so without this the
-              // art is visibly squashed.
-              const img = loaded.image as { width?: number; height?: number } | undefined;
-              const iw = img?.width ?? 0;
-              const ih = img?.height ?? 0;
-              if (iw > 0 && ih > 0) {
-                const frameAspect = (HALLWAY_FRAME_W - 0.12) / (HALLWAY_FRAME_H - 0.12);
-                const imgAspect = iw / ih;
-                if (imgAspect > frameAspect) {
-                  // Image is wider: crop the sides.
-                  const scale = frameAspect / imgAspect;
-                  loaded.repeat.set(scale, 1);
-                  loaded.offset.set((1 - scale) / 2, 0);
-                } else {
-                  // Image is taller: crop top and bottom.
-                  const scale = imgAspect / frameAspect;
-                  loaded.repeat.set(1, scale);
-                  loaded.offset.set(0, (1 - scale) / 2);
-                }
-                loaded.needsUpdate = true;
-              }
-              requestRender();
-            }),
+            texLoader.load(
+              frame.imageUrl,
+              (loaded) => {
+                applyCoverFit(loaded, artTargetAspect);
+                artMat.needsUpdate = true;
+                requestRender();
+              },
+              undefined,
+              () => {
+                /* keep blank cream surface gracefully if a texture fails to fetch */
+              },
+            ),
           );
           tex.colorSpace = THREE.SRGBColorSpace;
           tex.anisotropy = maxAniso;
+          tex.minFilter = THREE.LinearMipmapLinearFilter;
+          tex.magFilter = THREE.LinearFilter;
           texCache.set(frame.imageUrl, tex);
+        } else if (tex.image) {
+          applyCoverFit(tex, artTargetAspect);
         }
         artMat.map = tex;
 
         const art = new THREE.Mesh(artGeo, artMat);
-        // 0.02 clear of the mat board: at 0.005 the two planes z-fight and the
-        // frame edges break up into jagged white slivers.
-        art.position.set(0, HALLWAY_FRAME_Y, 0.105);
+        art.position.set(0, HALLWAY_FRAME_Y, 0.052);
         art.userData.anchorId = frame.id;
         group.add(art);
         interactables.push(art);
 
-        const labelMat = track(
+        const frameGlass = new THREE.Mesh(frameGlassGeo, frameGlassMat);
+        frameGlass.position.set(0, HALLWAY_FRAME_Y, 0.066);
+        group.add(frameGlass);
+
+        // Overhead brass gallery picture light & soft warm art wash
+        const lampY = HALLWAY_FRAME_Y + outerFrameH / 2 + 0.14;
+        const stemL = new THREE.Mesh(lampStemGeo, brassMat);
+        stemL.position.set(-0.2, lampY, 0.09);
+        group.add(stemL);
+        const stemR = new THREE.Mesh(lampStemGeo, brassMat);
+        stemR.position.set(0.2, lampY, 0.09);
+        group.add(stemR);
+        const lampHood = new THREE.Mesh(lampHoodGeo, brassMat);
+        lampHood.position.set(0, lampY - 0.01, 0.175);
+        lampHood.rotation.x = 0.25;
+        group.add(lampHood);
+
+        const lampWashMat = track(
           new THREE.MeshBasicMaterial({
-            map: createFrameLabelTexture(frame, isDark(), maxAniso),
+            color: 0xffefd2,
+            map: poolTex,
             transparent: true,
+            opacity: isDark() ? 0.2 : 0.08,
+            depthWrite: false,
+            blending: THREE.AdditiveBlending,
           }),
         );
-        const label = new THREE.Mesh(labelGeo, labelMat);
-        label.position.set(
-          -HALLWAY_FRAME_W / 2 + 0.5,
-          HALLWAY_FRAME_Y - HALLWAY_FRAME_H / 2 - 0.26,
-          0.03,
-        );
-        group.add(label);
+        const lampWash = new THREE.Mesh(lampWashGeo, lampWashMat);
+        lampWash.position.set(0, HALLWAY_FRAME_Y + outerFrameH * 0.28, 0.072);
+        group.add(lampWash);
 
         scene.add(group);
         anchorById.set(frame.id, frame);
         planeById.set(frame.id, art);
 
-        frameRigs.push({ frame, group, bezelMat, hover: 0, focus: 0 });
+        frameRigs.push({ frame, group, bezelMat, lampWashMat, hover: 0, focus: 0 });
       }
 
       /* ------------------------------------------------------------ */
-      /* Windows (inner wall)                                          */
+      /* Windows: Mullions, Stencil Cutout Portals, Drapes & Floor Glow */
       /* ------------------------------------------------------------ */
 
-      const winSillGeo = track(new THREE.BoxGeometry(3.6, 0.12, 0.5));
-      const winJambGeo = track(new THREE.BoxGeometry(0.13, 3.7, 0.4));
-      const winLintelGeo = track(new THREE.BoxGeometry(3.6, 0.14, 0.42));
+      const winSillGeo = track(new THREE.BoxGeometry(3.64, 0.14, 0.48));
+      const winJambGeo = track(new THREE.BoxGeometry(0.14, 3.74, 0.4));
+      const winLintelGeo = track(new THREE.BoxGeometry(3.64, 0.14, 0.42));
       const winGlassGeo = track(new THREE.PlaneGeometry(3.4, 3.6));
-      const winMullionGeo = track(new THREE.BoxGeometry(0.04, 3.6, 0.06));
+      const winMullionGeo = track(new THREE.BoxGeometry(0.055, 3.6, 0.08));
+      const winTransomGeo = track(new THREE.BoxGeometry(3.4, 0.05, 0.07));
+      const drapeGeo = track(new THREE.PlaneGeometry(0.46, 3.55));
+      const floorPoolGeo = track(new THREE.PlaneGeometry(4.2, 3.4));
+
+      // Stencil mask material: writes stencil = 1 wherever the open window pane passes scene depth test
+      const windowStencilMaskMat = track(
+        new THREE.MeshBasicMaterial({
+          colorWrite: false,
+          depthWrite: false,
+          depthTest: true,
+          side: THREE.DoubleSide,
+          stencilWrite: true,
+          stencilWriteMask: 0xff,
+          stencilFuncMask: 0xff,
+          stencilRef: 1,
+          stencilFunc: THREE.AlwaysStencilFunc,
+          stencilFail: THREE.KeepStencilOp,
+          stencilZFail: THREE.KeepStencilOp,
+          stencilZPass: THREE.ReplaceStencilOp,
+        }),
+      );
+
+      const glassMat = track(
+        new THREE.MeshPhysicalMaterial({
+          color: 0xdbeafe,
+          roughness: 0.08,
+          metalness: 0.04,
+          transparent: true,
+          opacity: 0.12,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+          stencilWrite: true,
+          stencilWriteMask: 0x00,
+          stencilFuncMask: 0xff,
+          stencilRef: 1,
+          stencilFunc: THREE.EqualStencilFunc,
+          stencilFail: THREE.KeepStencilOp,
+          stencilZFail: THREE.KeepStencilOp,
+          stencilZPass: THREE.KeepStencilOp,
+        }),
+      );
+
+      const drapeMat = track(
+        new THREE.MeshStandardMaterial({
+          color: initialPalette.drapeTint,
+          map: drapeTex,
+          emissive: initialPalette.drapeEmissive,
+          emissiveIntensity: initialPalette.drapeEmissiveIntensity * 0.65,
+          roughness: 0.85,
+          transparent: true,
+          opacity: 0.84,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+          stencilWrite: true,
+          stencilWriteMask: 0x00,
+          stencilFuncMask: 0xff,
+          stencilRef: 1,
+          stencilFunc: THREE.EqualStencilFunc,
+          stencilFail: THREE.KeepStencilOp,
+          stencilZFail: THREE.KeepStencilOp,
+          stencilZPass: THREE.KeepStencilOp,
+        }),
+      );
+
+      const floorPools: THREE.Mesh[] = [];
+      const floorPoolMat = track(
+        new THREE.MeshBasicMaterial({
+          color: initialPalette.shaftColor,
+          map: poolTex,
+          transparent: true,
+          opacity: initialPalette.poolOpacity * 0.45,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        }),
+      );
 
       for (const win of scene3d.windows) {
-        const group = new THREE.Group();
-        const r = HALLWAY_R_INNER + 0.04;
-        group.position.set(r * Math.cos(win.angle), 0, r * Math.sin(win.angle));
-        group.lookAt(2 * r * Math.cos(win.angle), 0, 2 * r * Math.sin(win.angle));
-
         const midY = win.sillY + win.height / 2;
+        const rInner = HALLWAY_R_INNER + 0.04;
+        const cosA = Math.cos(win.angle);
+        const sinA = Math.sin(win.angle);
+
+        // Pass 1 structural frame (sill, jambs, lintel, mullions) inside main scene
+        const frameGroup = new THREE.Group();
+        frameGroup.position.set(rInner * cosA, 0, rInner * sinA);
+        frameGroup.lookAt(2 * rInner * cosA, 0, 2 * rInner * sinA);
 
         const sill = new THREE.Mesh(winSillGeo, trimMat);
-        sill.position.set(0, win.sillY - 0.02, 0.12);
-        group.add(sill);
+        sill.position.set(0, win.sillY - 0.02, 0.14);
+        frameGroup.add(sill);
 
         const jl = new THREE.Mesh(winJambGeo, walnutMat);
-        jl.position.set(-win.width / 2 - 0.05, midY, 0.05);
-        group.add(jl);
+        jl.position.set(-win.width / 2 - 0.05, midY, 0.06);
+        frameGroup.add(jl);
         const jr = new THREE.Mesh(winJambGeo, walnutMat);
-        jr.position.set(win.width / 2 + 0.05, midY, 0.05);
-        group.add(jr);
+        jr.position.set(win.width / 2 + 0.05, midY, 0.06);
+        frameGroup.add(jr);
         const lintel = new THREE.Mesh(winLintelGeo, walnutMat);
-        lintel.position.set(0, win.sillY + win.height + 0.05, 0.05);
-        group.add(lintel);
-
-        const glass = new THREE.Mesh(winGlassGeo, glassMat);
-        glass.position.set(0, midY, -0.02);
-        glass.renderOrder = 2;
-        group.add(glass);
+        lintel.position.set(0, win.sillY + win.height + 0.05, 0.06);
+        frameGroup.add(lintel);
 
         const mullion = new THREE.Mesh(winMullionGeo, trimMat);
-        mullion.position.set(0, midY, -0.01);
-        group.add(mullion);
+        mullion.position.set(0, midY, 0.02);
+        frameGroup.add(mullion);
 
-        scene.add(group);
+        const transom = new THREE.Mesh(winTransomGeo, trimMat);
+        transom.position.set(0, win.sillY + win.height * 0.68, 0.02);
+        frameGroup.add(transom);
+
+        scene.add(frameGroup);
+
+        // Pass 2 stencil mask pane (slightly behind mullions/sills at r = HALLWAY_R_INNER - 0.02)
+        const portalPane = new THREE.Mesh(winGlassGeo, windowStencilMaskMat);
+        portalPane.position.set(
+          (HALLWAY_R_INNER - 0.02) * cosA,
+          midY,
+          (HALLWAY_R_INNER - 0.02) * sinA,
+        );
+        portalPane.lookAt(2 * rInner * cosA, midY, 2 * rInner * sinA);
+        portalScene.add(portalPane);
+
+        // Pass 4 sheer drapes + glass reflection inside stencil
+        const gGroup = new THREE.Group();
+        gGroup.position.set((HALLWAY_R_INNER + 0.01) * cosA, 0, (HALLWAY_R_INNER + 0.01) * sinA);
+        gGroup.lookAt(2 * rInner * cosA, 0, 2 * rInner * sinA);
+
+        const glass = new THREE.Mesh(winGlassGeo, glassMat);
+        glass.position.set(0, midY, -0.01);
+        gGroup.add(glass);
+
+        const drapeL = new THREE.Mesh(drapeGeo, drapeMat);
+        drapeL.position.set(-win.width / 2 + 0.24, midY, 0.008);
+        gGroup.add(drapeL);
+
+        const drapeR = new THREE.Mesh(drapeGeo, drapeMat);
+        drapeR.position.set(win.width / 2 - 0.24, midY, 0.008);
+        gGroup.add(drapeR);
+
+        glassScene.add(gGroup);
+
+        // Soft daylight/moonlight pool on floor near inner window
+        const pool = new THREE.Mesh(floorPoolGeo, floorPoolMat);
+        pool.rotation.x = -Math.PI / 2;
+        pool.rotation.z = -win.angle + Math.PI / 2;
+        pool.position.set((HALLWAY_R_INNER + 2.0) * cosA, 0.016, (HALLWAY_R_INNER + 2.0) * sinA);
+        scene.add(pool);
+        floorPools.push(pool);
       }
 
       /* ------------------------------------------------------------ */
-      /* Founder sigil                                                 */
+      /* Founder Sigil                                                 */
       /* ------------------------------------------------------------ */
 
       const sigilTex = track(createSigilTexture(maxAniso));
@@ -842,14 +1132,14 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
           map: sigilTex,
           emissive: 0xd6b26e,
           emissiveMap: sigilTex,
-          emissiveIntensity: 0.22,
-          roughness: 0.42,
-          metalness: 0.55,
+          emissiveIntensity: 0.24,
+          roughness: 0.4,
+          metalness: 0.56,
         }),
       );
       const sigilGeo = track(new THREE.PlaneGeometry(2.4, 2.4));
       const sigil = new THREE.Mesh(sigilGeo, sigilMat);
-      const sigilR = HALLWAY_R_INNER + 0.06;
+      const sigilR = HALLWAY_R_INNER + 0.07;
       sigil.position.set(
         sigilR * Math.cos(scene3d.sigil.angle),
         2.5,
@@ -873,57 +1163,67 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
       const hemi = new THREE.HemisphereLight(0xffffff, 0x3a3228, 1.0);
       scene.add(hemi);
 
-      const sun = new THREE.DirectionalLight(0xffffff, 2.0);
+      const glassHemi = new THREE.HemisphereLight(0xffffff, 0x3a3228, 1.0);
+      glassScene.add(glassHemi);
+
+      const sun = new THREE.DirectionalLight(0xffffff, 1.35);
       scene.add(sun);
 
-      const fill = new THREE.DirectionalLight(0x9bc4ff, 0.35);
+      const fill = new THREE.DirectionalLight(0x9bc4ff, 0.32);
       fill.position.set(-12, 8, -10);
       scene.add(fill);
 
+      // Evenly spaced warm sconces matching bay rhythm so lighting blends evenly as you scroll
       const sconces: THREE.PointLight[] = [];
-      for (let i = 0; i < 8; i++) {
-        const a = (i * Math.PI) / 4 + 0.2;
-        const pl = new THREE.PointLight(0xfff0d8, 0.9, 22, 1.4);
-        pl.position.set(15.2 * Math.cos(a), 4.4, 15.2 * Math.sin(a));
+      const sconceCount = 7;
+      for (let i = 0; i < sconceCount; i++) {
+        const a = ((i + 0.5) * Math.PI * 2) / sconceCount;
+        const pl = new THREE.PointLight(0xfff0d8, 0.9, 24, 1.35);
+        pl.position.set(15.2 * Math.cos(a), 4.5, 15.2 * Math.sin(a));
         scene.add(pl);
         sconces.push(pl);
       }
 
-      const applyTimeOfDay = (t: TimeOfDay) => {
-        const d = t.daylight;
+      const applyLightingAndTod = (t: TimeOfDay) => {
+        const dark = isDark();
+        // Combine real time-of-day with theme lighting mode so switching Day/Night feels coherent
+        const effectiveD = dark ? Math.min(t.daylight, 0.22) : Math.max(t.daylight, 0.78);
         const w = t.warmth;
 
-        hemi.intensity = 0.22 + d * 0.62;
-        hemi.color.setHex(d > 0.5 ? 0xffffff : 0x2a3a5c);
-        hemi.groundColor.setHex(d > 0.5 ? 0x8a7a66 : 0x14120f);
+        hemi.intensity = 0.34 + effectiveD * 0.62;
+        hemi.color.setHex(effectiveD > 0.5 ? 0xffffff : 0x364d78);
+        hemi.groundColor.setHex(effectiveD > 0.5 ? 0x9c8b76 : 0x161412);
+        glassHemi.intensity = hemi.intensity;
+        glassHemi.color.copy(hemi.color);
+        glassHemi.groundColor.copy(hemi.groundColor);
 
-        // The sun used to reach 2.25 and, with a 1.14 exposure, clipped the
-        // floor and the mat boards to flat white. Keep the highlight headroom.
-        sun.intensity = 0.12 + d * 1.15;
-        sun.color.setHex(w > 0.4 ? 0xffd9a8 : d > 0.5 ? 0xfff6e8 : 0x9ec5ff);
+        sun.intensity = 0.24 + effectiveD * 1.1;
+        sun.color.setHex(w > 0.4 ? 0xffddb0 : effectiveD > 0.5 ? 0xfff7ea : 0x9ec5ff);
         const el = Math.max(0.08, Math.sin(t.sunElevation));
         sun.position.set(Math.cos(t.sunAzimuth) * 30, el * 26 + 4, Math.sin(t.sunAzimuth) * 30);
 
-        fill.intensity = 0.12 + (1 - d) * 0.4;
+        fill.intensity = 0.16 + (1 - effectiveD) * 0.38;
 
         for (const pl of sconces) {
-          pl.intensity = 0.35 + (1 - d) * 1.5;
-          pl.color.setHex(d > 0.5 ? 0xfff4e2 : 0xffe0b0);
+          pl.intensity = 0.45 + (1 - effectiveD) * 1.45;
+          pl.color.setHex(effectiveD > 0.5 ? 0xfff5e4 : 0xffdfad);
         }
 
-        coveMat.emissiveIntensity = 0.25 + (1 - d) * 1.0;
-        renderer.toneMappingExposure = 0.86 + d * 0.1;
+        coveMat.emissiveIntensity = 0.28 + (1 - effectiveD) * 0.85;
+        floorPoolMat.opacity = 0.08 + effectiveD * 0.18;
+        floorPoolMat.color.setHex(effectiveD > 0.5 ? 0xfff6e8 : 0x8fb8ff);
+        renderer.toneMappingExposure = 0.88 + effectiveD * 0.08;
 
-        const next = createSkyTexture(t, maxAniso);
+        const nextSky = createSkyTexture(t, maxAniso);
         skyMat.map?.dispose();
-        skyMat.map = next;
+        skyMat.map = nextSky;
         skyMat.needsUpdate = true;
       };
 
-      applyTimeOfDay(tod);
+      applyLightingAndTod(tod);
 
       /* ------------------------------------------------------------ */
-      /* Camera state                                                  */
+      /* Camera State & Smooth Navigation                              */
       /* ------------------------------------------------------------ */
 
       let portrait = isPortraitPhone(initialW, initialH);
@@ -934,6 +1234,7 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
       let hoveredId: string | null = null;
       let lookingBack = false;
       let lookBackAmt = 0;
+      let lastReportedPill: { x: number; y: number } | null = null;
 
       type Glide = {
         active: boolean;
@@ -947,14 +1248,14 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
         from: getWalkPose(startAngle, portrait),
         to: getWalkPose(startAngle, portrait),
         start: 0,
-        duration: 900,
+        duration: 880,
       };
 
       let introActive = !reducedMotion && initialAngle === null;
       const introStart = performance.now();
       const introFrom: CameraPose = {
-        ...getWalkPose(startAngle - 0.2, portrait),
-        r: getWalkPose(startAngle, portrait).r - 0.5,
+        ...getWalkPose(startAngle - 0.18, portrait),
+        r: getWalkPose(startAngle, portrait).r - 0.45,
       };
       let pose: CameraPose = introActive ? { ...introFrom } : getWalkPose(startAngle, portrait);
 
@@ -971,16 +1272,16 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
         const h = container.clientHeight || window.innerHeight;
         if (!plane) return { left: w / 2 - 100, top: h / 2 - 140, width: 200, height: 280 };
         plane.updateWorldMatrix(true, false);
-        const box = new THREE.Box3().setFromObject(plane);
+        _box.setFromObject(plane);
         let minX = Infinity;
         let maxX = -Infinity;
         let minY = Infinity;
         let maxY = -Infinity;
         for (let i = 0; i < 8; i++) {
           _v.set(
-            i & 1 ? box.max.x : box.min.x,
-            i & 2 ? box.max.y : box.min.y,
-            i & 4 ? box.max.z : box.min.z,
+            i & 1 ? _box.max.x : _box.min.x,
+            i & 2 ? _box.max.y : _box.min.y,
+            i & 4 ? _box.max.z : _box.min.z,
           );
           _v.project(camera);
           const sx = ((_v.x + 1) / 2) * w;
@@ -996,6 +1297,18 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
           width: Math.max(40, maxX - minX),
           height: Math.max(40, maxY - minY),
         };
+      };
+
+      const reportFocusPill = (anchor: SceneAnchor) => {
+        const rect = projectRect(anchor);
+        const nextPos = {
+          x: rect.left + rect.width / 2,
+          y: rect.top + rect.height * 0.5,
+        };
+        if (shouldReportPillMove(lastReportedPill, nextPos)) {
+          lastReportedPill = nextPos;
+          cbRef.current.onFocusChange(anchor, nextPos);
+        }
       };
 
       const beginGlide = (to: CameraPose, duration: number) => {
@@ -1018,22 +1331,20 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
         introActive = false;
         lookingBack = false;
         focused = anchor;
+        lastReportedPill = null;
         const to = getFocusPose(anchor.angle, anchor.side, portrait, currentTh);
-        beginGlide(to, reducedMotion ? 0 : 880);
+        beginGlide(to, reducedMotion ? 0 : 860);
         cbRef.current.onAngleChange(to.th);
-        const rect = projectRect(anchor);
-        cbRef.current.onFocusChange(anchor, {
-          x: rect.left + rect.width / 2,
-          y: rect.top + rect.height * 0.5,
-        });
+        reportFocusPill(anchor);
         requestRender();
       };
 
       const stepBack = () => {
         if (!focused) return;
         focused = null;
+        lastReportedPill = null;
         const to = getWalkPose(currentTh, portrait);
-        beginGlide(to, reducedMotion ? 0 : 820);
+        beginGlide(to, reducedMotion ? 0 : 800);
         cbRef.current.onFocusChange(null, null);
         requestRender();
       };
@@ -1043,9 +1354,38 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
         lookingBack = next;
         if (next) {
           focused = null;
+          lastReportedPill = null;
           cbRef.current.onFocusChange(null, null);
         }
         cbRef.current.onLookBackChange?.(next);
+        requestRender();
+      };
+
+      const openDoorAndEnter = (doorId: string) => {
+        const rig = doorRigs.find((d) => d.door.id === doorId);
+        if (!rig) return;
+        introActive = false;
+        lookingBack = false;
+        focused = rig.door;
+        lastReportedPill = null;
+
+        if (rig.door.isExit) {
+          rig.closing = true;
+          rig.closeAmt = 0;
+        } else {
+          rig.opening = true;
+          rig.openAmt = 0;
+          const focus = getFocusPose(rig.door.angle, "outer", portrait, currentTh);
+          beginGlide(
+            {
+              ...focus,
+              r: HALLWAY_R_OUTER - 0.85,
+              y: 1.66,
+              pitch: 0.01,
+            },
+            reducedMotion ? 0 : 620,
+          );
+        }
         requestRender();
       };
 
@@ -1065,6 +1405,7 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
           const a = anchorById.get(id);
           if (a) focusAnchor(a);
         },
+        openDoorAndEnter,
         stepBack,
         getCurrentAngle: () => currentTh,
         toggleLookBack: () => setLookBack(!lookingBack),
@@ -1127,7 +1468,8 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
             if (lookingBack) setLookBack(false);
           }
           if (dragged) {
-            const sens = portrait ? 0.0045 : 0.0026;
+            // 50% calibrated drag sensitivity synced 1:1 with screen movement
+            const sens = portrait ? 0.0021 : 0.0012;
             const delta = Math.abs(dx) > Math.abs(dy) ? dx : dy;
             targetTh = startTargetTh + delta * sens;
             if (reducedMotion) {
@@ -1148,9 +1490,6 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
           requestRender();
         }
         renderer.domElement.style.cursor = hit ? "pointer" : "grab";
-        if (focused && hit?.id === focused.id) {
-          cbRef.current.onFocusChange(focused, { x: e.clientX, y: e.clientY });
-        }
       };
 
       const onPointerUp = (e: PointerEvent) => {
@@ -1176,8 +1515,10 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
         e.preventDefault();
         if (focused) stepBack();
         if (lookingBack) setLookBack(false);
-        const delta = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
-        targetTh += delta * 0.0014;
+        const rawDelta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+        const delta = e.deltaMode === 1 ? rawDelta * 33 : rawDelta;
+        // 50% scroll cadence synced smoothly with corridor lighting & shadow transition
+        targetTh += delta * 0.00055;
         if (reducedMotion) {
           currentTh = targetTh;
           pose = getWalkPose(currentTh, portrait);
@@ -1231,7 +1572,21 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
         requestRender();
       };
 
+      const onContextLost = (e: Event) => {
+        e.preventDefault();
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+      };
+
+      const onContextRestored = () => {
+        requestRender();
+      };
+
       renderer.domElement.addEventListener("pointerdown", onPointerDown);
+      renderer.domElement.addEventListener("webglcontextlost", onContextLost);
+      renderer.domElement.addEventListener("webglcontextrestored", onContextRestored);
       window.addEventListener("pointermove", onPointerMove);
       window.addEventListener("pointerup", onPointerUp);
       renderer.domElement.addEventListener("wheel", onWheel, { passive: false });
@@ -1239,36 +1594,73 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
       window.addEventListener("resize", onResize);
 
       /* ------------------------------------------------------------ */
-      /* Render loop                                                   */
+      /* Render Pipeline (On-demand + Idle Settle + Software GL Gap)   */
       /* ------------------------------------------------------------ */
 
       let rafId = 0;
+      let breathTimer: number | null = null;
+      let birdWakeTimer: number | null = null;
       let disposed = false;
       let lastTime = performance.now();
       let frameTimes: number[] = [];
       let qualityCooldown = 0;
+      const mountStart = performance.now();
 
-      const animateBirds = (t: number) => {
-        const activity = tod.birdActivity;
+      const updateBirds = (nowMs: number): boolean => {
+        const elapsedSec = (nowMs - mountStart) / 1000;
+        const state = computeBirdPassState(elapsedSec, tod.birdActivity);
+        if (!state.active) {
+          for (const b of birds) b.mesh.visible = false;
+          return false;
+        }
+        // Lead bird glides softly across the window quadrant facing camera
+        const baseTh = currentTh + Math.PI + (state.progress - 0.5) * 1.1;
         for (let i = 0; i < birds.length; i++) {
           const b = birds[i];
-          const visible = activity > 0.02 && i / birds.length < activity;
-          b.mesh.visible = visible;
-          if (!visible) continue;
-          const a = b.phase + t * b.speed;
+          const a = baseTh + b.angOffset;
+          b.mesh.visible = true;
           b.mesh.position.set(
             Math.cos(a) * b.radius,
-            b.y + Math.sin(t * 0.9 + b.bob) * 0.5,
+            5.8 + b.yOffset + Math.sin(elapsedSec * 1.4 + b.bobPhase) * 0.28,
             Math.sin(a) * b.radius,
           );
           b.mesh.lookAt(0, b.mesh.position.y, 0);
-          const flap = 0.75 + Math.abs(Math.sin(t * 6 + b.phase)) * 0.5;
+          const flap = 0.72 + Math.abs(Math.sin(elapsedSec * 6.5 + b.bobPhase)) * 0.45;
           b.mesh.scale.set(1, flap, 1);
+        }
+        return true;
+      };
+
+      const renderFrame = () => {
+        renderer.clear(true, true, true);
+        renderer.render(scene, camera);
+        renderer.render(portalScene, camera);
+        renderer.clearDepth();
+        renderer.render(exteriorScene, camera);
+        renderer.render(glassScene, camera);
+      };
+
+      const scheduleNextFrame = () => {
+        if (disposed || rafId || breathTimer !== null) return;
+        if (isSoftwareGl) {
+          breathTimer = window.setTimeout(() => {
+            breathTimer = null;
+            if (!disposed) rafId = requestAnimationFrame(step);
+          }, 16);
+        } else {
+          rafId = requestAnimationFrame(step);
         }
       };
 
-      const step = () => {
+      function requestRender() {
         if (disposed) return;
+        scheduleNextFrame();
+      }
+
+      const step = () => {
+        rafId = 0;
+        if (disposed) return;
+
         const now = performance.now();
         const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
         lastTime = now;
@@ -1285,8 +1677,10 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
           }
         }
 
+        let needsMore = false;
+
         if (introActive) {
-          const t = Math.min(1, (now - introStart) / 1200);
+          const t = Math.min(1, (now - introStart) / 1100);
           const k = easeExpoOut(t);
           const target = getWalkPose(startAngle, portrait);
           pose = {
@@ -1297,25 +1691,35 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
             pitch: introFrom.pitch + (target.pitch - introFrom.pitch) * k,
           };
           currentTh = pose.th;
-          if (t >= 1) introActive = false;
+          if (t < 1) needsMore = true;
+          else introActive = false;
         } else if (glide.active) {
           const t = Math.min(1, (now - glide.start) / glide.duration);
           pose = interpolateFocusPose(glide.from, glide.to, t);
           currentTh = pose.th;
           targetTh = currentTh;
-          if (focused) {
-            const rect = projectRect(focused);
-            cbRef.current.onFocusChange(focused, {
-              x: rect.left + rect.width / 2,
-              y: rect.top + rect.height * 0.5,
-            });
+          if (t < 1) {
+            needsMore = true;
+          } else {
+            glide.active = false;
+            if (focused) reportFocusPill(focused);
           }
-          if (t >= 1) glide.active = false;
         } else if (!focused) {
-          currentTh = dampValue(currentTh, targetTh, dt, 0.26);
-          const walk = getWalkPose(currentTh, portrait);
+          // Tight tau (0.14s) keeps motion locked directly to scroll/drag without outrunning lighting
+          const nextTh = dampValue(currentTh, targetTh, dt, 0.14);
           const targetLook = lookingBack ? 1 : 0;
-          lookBackAmt = dampValue(lookBackAmt, targetLook, dt, 0.22);
+          const nextLook = dampValue(lookBackAmt, targetLook, dt, 0.16);
+          if (Math.abs(targetTh - nextTh) > 1e-4 || Math.abs(targetLook - nextLook) > 1e-3) {
+            needsMore = true;
+          } else {
+            // Snap cleanly on settle
+            currentTh = targetTh;
+            lookBackAmt = targetLook;
+          }
+          currentTh = needsMore ? nextTh : targetTh;
+          lookBackAmt = needsMore ? nextLook : targetLook;
+
+          const walk = getWalkPose(currentTh, portrait);
           pose = {
             ...walk,
             yaw: walk.yaw - Math.PI * lookBackAmt,
@@ -1328,148 +1732,153 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
         for (const rig of doorRigs) {
           const th = hoveredId === rig.door.id ? 1 : 0;
           const tf = focused?.id === rig.door.id ? 1 : 0;
-          rig.hover = dampValue(rig.hover, th, dt, 0.12);
-          rig.focus = dampValue(rig.focus, tf, dt, 0.12);
-
-          if (rig.closing) {
-            rig.closeAmt = Math.min(1, rig.closeAmt + dt * 1.6);
+          rig.hover = dampValue(rig.hover, th, dt, 0.14);
+          rig.focus = dampValue(rig.focus, tf, dt, 0.14);
+          if (Math.abs(th - rig.hover) > 0.01 || Math.abs(tf - rig.focus) > 0.01) {
+            needsMore = true;
           }
 
-          const openAngle = rig.door.isExit ? -1.15 : 0.16;
-          const base = openAngle + (0 - openAngle) * rig.closeAmt;
-          rig.leafPivot.rotation.y = base + rig.hover * 0.1 + rig.focus * 0.22;
+          if (rig.closing && rig.closeAmt < 1) {
+            rig.closeAmt = Math.min(1, rig.closeAmt + dt * 1.65);
+            needsMore = true;
+          }
+          if (rig.opening && rig.openAmt < 1) {
+            rig.openAmt = Math.min(1, rig.openAmt + dt * 1.9);
+            needsMore = true;
+          }
 
-          rig.portalMat.opacity = 0.18 + rig.hover * 0.2 + rig.focus * 0.3;
-          rig.sconceMat.emissiveIntensity = 0.5 + rig.hover * 0.7 + rig.focus * 1.0;
-          rig.glowMat.opacity = 0.1 + rig.hover * 0.16 + rig.focus * 0.24;
+          const ajarAngle = rig.door.isExit ? -1.15 : 0.16;
+          const closedOrAjar = ajarAngle + (0 - ajarAngle) * rig.closeAmt;
+          const swingTarget = Math.PI * 0.48;
+          const swingDelta = (swingTarget - closedOrAjar) * easeExpoOut(rig.openAmt);
+          rig.leafPivot.rotation.y = closedOrAjar + swingDelta + rig.hover * 0.1 + rig.focus * 0.22;
+
+          rig.portalMat.opacity = 0.22 + rig.hover * 0.18 + rig.focus * 0.28 + rig.openAmt * 0.56;
+          rig.sconceMat.emissiveIntensity =
+            0.5 + rig.hover * 0.6 + rig.focus * 0.9 + rig.openAmt * 1.2;
+          rig.glowMat.opacity = 0.2 + rig.hover * 0.16 + rig.focus * 0.22 + rig.openAmt * 0.35;
         }
 
         for (const rig of frameRigs) {
           const th = hoveredId === rig.frame.id ? 1 : 0;
           const tf = focused?.id === rig.frame.id ? 1 : 0;
-          rig.hover = dampValue(rig.hover, th, dt, 0.12);
-          rig.focus = dampValue(rig.focus, tf, dt, 0.12);
-          rig.bezelMat.emissiveIntensity = rig.hover * 0.4 + rig.focus * 0.3;
-          rig.group.position.y = rig.hover * 0.012 + rig.focus * 0.006;
+          rig.hover = dampValue(rig.hover, th, dt, 0.14);
+          rig.focus = dampValue(rig.focus, tf, dt, 0.14);
+          if (Math.abs(th - rig.hover) > 0.01 || Math.abs(tf - rig.focus) > 0.01) {
+            needsMore = true;
+          }
+          // Subtle warm bezel illumination & picture-light lift when hovered/focused
+          rig.bezelMat.emissiveIntensity = rig.hover * 0.14 + rig.focus * 0.2;
+          rig.lampWashMat.opacity = (isDark() ? 0.2 : 0.08) + rig.hover * 0.08 + rig.focus * 0.12;
         }
 
-        sigilMat.emissiveIntensity = 0.18 + Math.sin(now * 0.0011) * 0.08;
+        const birdsFlying = updateBirds(now);
+        if (birdsFlying) needsMore = true;
 
-        animateBirds(now * 0.001);
-        skyMesh.rotation.y = currentTh * 0.12;
+        skyMesh.rotation.y = currentTh * 0.1;
 
-        renderer.render(scene, camera);
+        renderFrame();
 
-        if (now - lastReport > 120) {
+        if (now - lastReport > 140) {
           lastReport = now;
           cbRef.current.onAngleChange(currentTh);
         }
 
-        rafId = requestAnimationFrame(step);
+        if (needsMore) {
+          scheduleNextFrame();
+        }
       };
 
-      function requestRender() {
-        if (disposed) return;
-        if (!rafId) rafId = requestAnimationFrame(step);
-      }
-
       wakeRef.current = requestRender;
+
+      // Occasional wake timer to trigger the quiet bird flock flyby every ~7s check
+      birdWakeTimer = window.setInterval(() => {
+        if (disposed || flagsRef.current.isOverlayOpen) return;
+        const st = computeBirdPassState((performance.now() - mountStart) / 1000, tod.birdActivity);
+        if (st.active) requestRender();
+      }, 2500);
 
       const todTimer = window.setInterval(() => {
         const next = computeTimeOfDay();
         if (Math.abs(next.hour - tod.hour) > 0.008) {
           tod = next;
-          applyTimeOfDay(tod);
+          applyLightingAndTod(tod);
           cbRef.current.onTimeOfDay?.(tod);
+          requestRender();
         }
       }, 60_000);
 
       themeRef.current = (next: Theme) => {
+        currentTheme = next;
         const dark = next === "dark";
-        floorMat.color.setHex(dark ? 0x2a2119 : 0xd8c6ae);
-        wallMat.color.setHex(dark ? 0x3a3740 : 0xf2f0ec);
-        galleryMat.color.setHex(dark ? 0x2f2c34 : 0xe8e4dc);
-        ceilingMat.color.setHex(dark ? 0x14151b : 0xf6f5f2);
-        trimMat.color.setHex(dark ? 0xe8e6e2 : 0xffffff);
+        const pal = dark ? NIGHT_PALETTE : DAY_PALETTE;
+
+        (scene.background as THREE.Color).setHex(pal.bgHex);
+        if (scene.fog instanceof THREE.FogExp2) scene.fog.color.setHex(pal.fogHex);
+
+        floorMat.color.setHex(dark ? 0x6c5949 : 0xc6b097);
+        outerWallMat.color.setHex(dark ? 0x56525e : 0xebe6dd);
+        innerWallMat.color.setHex(dark ? 0x4b4752 : 0xe4dfd6);
+        ceilingMat.color.setHex(dark ? 0x171922 : 0xebe8e1);
+        trimMat.color.setHex(dark ? 0xdcd9d4 : 0xfaf8f5);
+        drapeMat.color.setHex(pal.drapeTint);
+        drapeMat.emissive.setHex(pal.drapeEmissive);
+        drapeMat.emissiveIntensity = pal.drapeEmissiveIntensity * 0.65;
+
         for (const rig of doorRigs) {
           rig.signMat.map?.dispose();
           rig.signMat.map = createDoorSignTexture(rig.door, dark, maxAniso);
           rig.signMat.needsUpdate = true;
         }
+
+        applyLightingAndTod(tod);
         requestRender();
       };
 
       if (!isSoftwareGl) renderer.compile(scene, camera);
       applyPose(pose);
-      renderer.render(scene, camera);
+      updateBirds(performance.now());
+      renderFrame();
       cbRef.current.onReady();
       requestRender();
 
       return () => {
         disposed = true;
-        /*
-         * Drop the render callback before tearing anything down. `wakeRef`
-         * outlives the effect (it is a ref on the component), so the frame
-         * scheduler and any hover/visibility handler could still call
-         * `requestRender` after the renderer was disposed — a render against
-         * a dead GL context is exactly the kind of thing that takes the
-         * renderer process down rather than throwing where we can see it.
-         */
         wakeRef.current = null;
-        cancelAnimationFrame(rafId);
+        if (rafId) cancelAnimationFrame(rafId);
+        if (breathTimer !== null) window.clearTimeout(breathTimer);
+        if (birdWakeTimer !== null) window.clearInterval(birdWakeTimer);
         window.clearInterval(todTimer);
         renderer.domElement.removeEventListener("pointerdown", onPointerDown);
+        renderer.domElement.removeEventListener("webglcontextlost", onContextLost);
+        renderer.domElement.removeEventListener("webglcontextrestored", onContextRestored);
         window.removeEventListener("pointermove", onPointerMove);
         window.removeEventListener("pointerup", onPointerUp);
         renderer.domElement.removeEventListener("wheel", onWheel);
         window.removeEventListener("keydown", onKeyDown);
         window.removeEventListener("resize", onResize);
-        /*
-         * Unmount has to be total: the renderer's canvas must leave the DOM,
-         * or the GL context it holds stays alive and every visit to the
-         * hallway leaks one. `dispose()` alone frees three.js objects but
-         * leaves the canvas attached.
-         *
-         * Detach the canvas synchronously — that is cheap and it is what
-         * actually takes the hallway off screen. The GL teardown is deferred
-         * to the next task: running it inside React's commit, while the
-         * router is swapping the tree, is what killed the renderer process
-         * in headless ("Protocol error: session closed" immediately after
-         * the room URL changed).
-         */
+
         const canvasEl = renderer.domElement;
         try {
           canvasEl.remove();
         } catch {
-          /* teardown must never throw during navigation */
+          /* teardown must never throw */
         }
         window.setTimeout(() => {
           try {
             renderer.dispose();
-            /*
-             * dispose() frees three.js resources but does NOT release the GL
-             * context. Without an explicit release every hallway visit leaks
-             * one, and browsers cap concurrent contexts — the tab then loses
-             * its context mid-navigation. Release it through the standard
-             * extension, now that the frame loop is cancelled and the canvas
-             * is detached, so nothing can render against a dead context.
-             *
-             * Skipped under software GL: SwiftShader is exactly where a
-             * forced release is most likely to take the process down, and in
-             * headless the context dies with the page anyway.
-             */
             if (!isSoftwareGl) {
               renderer.getContext()?.getExtension("WEBGL_lose_context")?.loseContext();
             }
           } catch {
-            /* a failed release must never surface as a navigation error */
+            /* ignore */
           }
         }, 0);
         for (const d of disposables) {
           try {
             d.dispose();
           } catch {
-            /* one bad resource should not abort the rest of the teardown */
+            /* ignore */
           }
         }
       };
