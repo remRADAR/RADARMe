@@ -9,7 +9,15 @@ import {
   toPublicSession,
   type PublicSession,
 } from "./session.server";
-import { authenticate, createUser, findUserByEmail } from "./users.server";
+import {
+  authenticate,
+  createUser,
+  findUserByEmail,
+  markEmailVerified,
+  markOnboarded,
+  updateProfile,
+  type ProfilePatch,
+} from "./users.server";
 
 /**
  * Server-side session functions.
@@ -153,3 +161,101 @@ export const emailIsRegistered = createServerFn({ method: "POST" })
 export const signOutServer = createServerFn({ method: "POST" }).handler(async (): Promise<void> => {
   deleteCookie(SESSION_COOKIE, { path: "/" });
 });
+
+/**
+ * Read the signed-in account, or throw.
+ *
+ * Every mutating function below needs "who is this?" and must refuse when the
+ * answer is nobody. Centralising it means a new endpoint cannot accidentally
+ * skip the check: it either calls this or it has no user id to write with.
+ */
+async function requireUser() {
+  const token = getCookie(SESSION_COOKIE);
+  const verified = await readSession(token);
+  if (!verified) throw new Error("You need to sign in to do that.");
+  return verified.user;
+}
+
+/**
+ * Save the artist's profile fields.
+ *
+ * This is the server half of what used to be `saveProfile` in the localStorage
+ * provider. The account id comes from the signed cookie, never from the
+ * request body, so an artist can only ever edit their own row.
+ */
+export const saveArtistProfile = createServerFn({ method: "POST" })
+  .validator((data: unknown) => {
+    if (typeof data !== "object" || data === null) throw new Error("Missing profile details");
+    const { displayName, username, artistRole, city, genres } = data as Record<string, unknown>;
+
+    const patch: ProfilePatch = {};
+
+    if (displayName !== undefined) {
+      if (typeof displayName !== "string") throw new Error("That artist name is not valid.");
+      patch.displayName = displayName;
+    }
+    if (username !== undefined) {
+      if (typeof username !== "string") throw new Error("That username is not valid.");
+      patch.username = username;
+    }
+    if (artistRole !== undefined) {
+      if (typeof artistRole !== "string") throw new Error("That role is not valid.");
+      patch.artistRole = artistRole;
+    }
+    if (city !== undefined) {
+      if (typeof city !== "string") throw new Error("That city is not valid.");
+      patch.city = city;
+    }
+    if (genres !== undefined) {
+      if (!Array.isArray(genres) || genres.some((g) => typeof g !== "string")) {
+        throw new Error("That genre list is not valid.");
+      }
+      patch.genres = genres as string[];
+    }
+
+    return patch;
+  })
+  .handler(async ({ data }): Promise<PublicSession> => {
+    const user = await requireUser();
+    const result = updateProfile(user.id, data);
+
+    if (!result.ok) {
+      if (result.reason === "username-taken") throw new Error("That username is already taken.");
+      if (result.reason === "invalid-username") {
+        throw new Error("Username must be 3\u201324 chars \u2014 letters, numbers, . or _");
+      }
+      throw new Error("Your account could not be found. Please sign in again.");
+    }
+
+    const token = getCookie(SESSION_COOKIE);
+    return toPublicSession(await readSession(token));
+  });
+
+/**
+ * Mark the account's email as verified.
+ *
+ * There is no mail transport in this project, so the six-digit code is not
+ * actually checked against anything. That is stated plainly rather than
+ * implied: this endpoint records the step as done, it does not prove ownership
+ * of the address. Wiring a real code means adding a mail provider and a
+ * `verification_codes` table; until then the flag is a UI gate, not a security
+ * boundary, and nothing authorises on it.
+ */
+export const verifyArtistEmail = createServerFn({ method: "POST" }).handler(
+  async (): Promise<PublicSession> => {
+    const user = await requireUser();
+    markEmailVerified(user.id);
+    const token = getCookie(SESSION_COOKIE);
+    return toPublicSession(await readSession(token));
+  },
+);
+
+/** Record that onboarding finished. */
+export const completeArtistOnboarding = createServerFn({ method: "POST" }).handler(
+  async (): Promise<PublicSession> => {
+    const user = await requireUser();
+    markOnboarded(user.id);
+    const token = getCookie(SESSION_COOKIE);
+    return toPublicSession(await readSession(token));
+  },
+);

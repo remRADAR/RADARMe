@@ -30,6 +30,10 @@ function ForgotRoute() {
     try {
       await requestPasswordReset(email.trim());
       setSent(true);
+    } catch (cause) {
+      // No mail transport is connected, so this is a real refusal rather than a
+      // fake "check your inbox".
+      setError(cause instanceof Error ? cause.message : "Could not send a reset link.");
     } finally {
       setBusy(false);
     }

@@ -37,6 +37,22 @@ export type PublicSession = {
   expiresAt: number | null;
   /** True when no stable secret is configured (documented gap, see below). */
   ephemeralSecret: boolean;
+  /**
+   * The artist's own profile, read from the `users` row on every call.
+   *
+   * This is what replaced the localStorage profile: the onboarding steps write
+   * to the table, and every page reads it back from the server, so two devices
+   * see the same profile and a cleared browser does not lose it.
+   */
+  profile: {
+    displayName: string;
+    username: string | null;
+    artistRole: string;
+    city: string;
+    genres: string[];
+  } | null;
+  emailVerified: boolean;
+  onboardedAt: number | null;
 };
 
 let cachedSecret: string | undefined;
@@ -119,6 +135,9 @@ export function toPublicSession(
       role: null,
       expiresAt: null,
       ephemeralSecret: false,
+      profile: null,
+      emailVerified: false,
+      onboardedAt: null,
     };
   }
 
@@ -129,5 +148,14 @@ export function toPublicSession(
     role: verified.user.role,
     expiresAt: verified.session.exp * 1000,
     ephemeralSecret: isEphemeralSecret(),
+    profile: {
+      displayName: verified.user.displayName,
+      username: verified.user.username,
+      artistRole: verified.user.artistRole,
+      city: verified.user.city,
+      genres: verified.user.genres,
+    },
+    emailVerified: verified.user.emailVerified,
+    onboardedAt: verified.user.onboardedAt,
   };
 }

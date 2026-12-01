@@ -247,3 +247,96 @@ test.describe("Music Studio Hallway & Unified Studio Frame", () => {
     await expect(page.getByText(/Ship your music everywhere/i)).toHaveCount(0);
   });
 });
+
+/**
+ * Wait until React has hydrated the form.
+ *
+ * Clicking a submit button before hydration triggers a *native* form submit,
+ * which reloads the page and clears the fields — the test would then fail for a
+ * reason that has nothing to do with the code under test. React marks a
+ * hydrated node with a `__reactFiber$`/`__reactProps$` key, so that is the
+ * signal to wait on rather than a fixed sleep.
+ */
+async function waitForHydration(page: Page) {
+  await page.waitForFunction(
+    () => {
+      const form = document.querySelector("form");
+      if (!form) return false;
+      return Object.keys(form).some(
+        (k) => k.startsWith("__reactFiber$") || k.startsWith("__reactProps$"),
+      );
+    },
+    undefined,
+    { timeout: 30_000 },
+  );
+}
+
+/**
+ * The auth flow is server-backed.
+ *
+ * These assert the property that actually changed: the session and the profile
+ * live on the server, so clearing browser storage does not sign the artist out
+ * and writing to it does not sign anyone in. A test that only checked "the form
+ * submits" would pass against the old localStorage implementation too.
+ */
+test.describe("Server-backed artist accounts", () => {
+  test("registering creates a real account and the session survives localStorage.clear()", async ({
+    page,
+  }) => {
+    const email = `e2e.${Date.now()}@radarme.test`;
+
+    await page.goto("/auth/register");
+    await waitForHydration(page);
+
+    await page.locator("input[type=email]").first().fill(email);
+    await page.locator("input[type=password]").first().fill("a-long-enough-password");
+    await page.getByRole("button", { name: /Continue/i }).click();
+
+    // A real account was created server-side, so the flow advances.
+    await page.waitForURL(/auth\/verify/, { timeout: 20_000 });
+
+    // The session is an HttpOnly cookie, not a localStorage entry.
+    const cookies = await page.context().cookies();
+    const session = cookies.find((c) => c.name === "radarme_session");
+    expect(session, "a session cookie must be set").toBeTruthy();
+    expect(session?.httpOnly, "the session cookie must be HttpOnly").toBe(true);
+
+    const stored = await page.evaluate(() => localStorage.getItem("radarme.session.v1"));
+    expect(stored, "no localStorage session may be written").toBeNull();
+
+    // Wiping browser storage must not sign the artist out — the profile is on
+    // the server, which is the whole point of the migration.
+    await page.evaluate(() => localStorage.clear());
+    await page.reload();
+    await expect(page).toHaveURL(/auth\/verify|onboarding/, { timeout: 20_000 });
+  });
+
+  test("a forged localStorage session still does not sign anyone in", async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem(
+        "radarme.session.v1",
+        JSON.stringify({
+          id: "forged",
+          email: "forged@radarme.test",
+          verified: true,
+          createdAt: Date.now(),
+          profile: {
+            displayName: "Forged",
+            username: "forged",
+            role: "artist",
+            city: "Lagos",
+            genres: [],
+          },
+          onboardedAt: Date.now(),
+        }),
+      );
+    });
+
+    // The old provider would have treated this as a signed-in, onboarded
+    // artist and redirected away from /welcome. It must now be inert.
+    await page.goto("/welcome");
+    await expect(page.getByRole("link", { name: /Create your account/i })).toBeVisible({
+      timeout: 20_000,
+    });
+  });
+});

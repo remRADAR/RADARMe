@@ -20,8 +20,18 @@ import { join } from "node:path";
 const dir = mkdtempSync(join(tmpdir(), "radarme-users-"));
 process.env.RADARME_DB_PATH = join(dir, "test.sqlite");
 
-const { authenticate, closeDb, countUsers, createUser, findUserByEmail, setPassword } =
-  await import("./users.server");
+const {
+  authenticate,
+  closeDb,
+  countUsers,
+  createUser,
+  findUserByEmail,
+  findUserById,
+  markEmailVerified,
+  markOnboarded,
+  setPassword,
+  updateProfile,
+} = await import("./users.server");
 const { hashPassword, isPasswordHash, verifyPassword, verifyAgainstDummy } =
   await import("./password");
 
@@ -160,4 +170,152 @@ test("the account count reflects what was created", () => {
   const before = countUsers();
   createUser({ email: "counted@radarme.test", password: "a-long-enough-password" });
   assert.equal(countUsers(), before + 1);
+});
+
+// ---------------------------------------------------------------------------
+// Profile persistence — the half that replaced the localStorage profile.
+// ---------------------------------------------------------------------------
+
+test("a new account starts with no handle and is not onboarded", () => {
+  const created = createUser({
+    email: "fresh@radarme.test",
+    password: "a-long-enough-password",
+  });
+  assert.equal(created.ok, true);
+  if (!created.ok) return;
+
+  assert.equal(created.user.username, null);
+  assert.equal(created.user.artistRole, "");
+  assert.equal(created.user.city, "");
+  assert.deepEqual(created.user.genres, []);
+  assert.equal(created.user.onboardedAt, null);
+  assert.equal(created.user.emailVerified, false);
+});
+
+test("profile fields survive a round trip through the table", () => {
+  const created = createUser({
+    email: "roundtrip@radarme.test",
+    password: "a-long-enough-password",
+  });
+  assert.equal(created.ok, true);
+  if (!created.ok) return;
+
+  const updated = updateProfile(created.user.id, {
+    displayName: "Ada Sound",
+    username: "ada.sound",
+    artistRole: "Producer",
+    city: "Lagos",
+    genres: ["Afrobeats", "Amapiano"],
+  });
+
+  assert.equal(updated.ok, true);
+  if (!updated.ok) return;
+
+  // Re-read from the database rather than trusting the returned object: the
+  // point is that the row persisted, not that the function echoed its input.
+  const reread = findUserById(created.user.id);
+  assert.ok(reread);
+  assert.equal(reread.displayName, "Ada Sound");
+  assert.equal(reread.username, "ada.sound");
+  assert.equal(reread.artistRole, "Producer");
+  assert.equal(reread.city, "Lagos");
+  assert.deepEqual(reread.genres, ["Afrobeats", "Amapiano"]);
+});
+
+test("a partial profile patch does not clobber the other fields", () => {
+  const created = createUser({
+    email: "partial@radarme.test",
+    password: "a-long-enough-password",
+  });
+  assert.equal(created.ok, true);
+  if (!created.ok) return;
+
+  updateProfile(created.user.id, { displayName: "First Name", username: "firstname" });
+  updateProfile(created.user.id, { city: "Abuja", genres: ["House"] });
+
+  const reread = findUserById(created.user.id);
+  assert.ok(reread);
+  assert.equal(reread.displayName, "First Name", "the earlier name must survive");
+  assert.equal(reread.username, "firstname", "the earlier handle must survive");
+  assert.equal(reread.city, "Abuja");
+  assert.deepEqual(reread.genres, ["House"]);
+});
+
+test("a duplicate handle is refused, not thrown", () => {
+  const a = createUser({ email: "handle.a@radarme.test", password: "a-long-enough-password" });
+  const b = createUser({ email: "handle.b@radarme.test", password: "a-long-enough-password" });
+  assert.equal(a.ok, true);
+  assert.equal(b.ok, true);
+  if (!a.ok || !b.ok) return;
+
+  assert.equal(updateProfile(a.user.id, { username: "samehandle" }).ok, true);
+
+  const clash = updateProfile(b.user.id, { username: "samehandle" });
+  assert.equal(clash.ok, false);
+  if (clash.ok) return;
+  assert.equal(clash.reason, "username-taken");
+
+  // The losing account must be untouched, not half-written.
+  const reread = findUserById(b.user.id);
+  assert.ok(reread);
+  assert.equal(reread.username, null);
+});
+
+test("a malformed handle is refused before it reaches the table", () => {
+  const created = createUser({
+    email: "badhandle@radarme.test",
+    password: "a-long-enough-password",
+  });
+  assert.equal(created.ok, true);
+  if (!created.ok) return;
+
+  for (const bad of ["ab", "has space", "UPPER!", "way-too-long-a-handle-for-this"]) {
+    const result = updateProfile(created.user.id, { username: bad });
+    assert.equal(result.ok, false, `must refuse handle: ${bad}`);
+  }
+
+  const reread = findUserById(created.user.id);
+  assert.ok(reread);
+  assert.equal(reread.username, null);
+});
+
+test("updating a profile for a missing account reports not-found", () => {
+  const result = updateProfile("00000000-0000-0000-0000-000000000000", { city: "Nowhere" });
+  assert.equal(result.ok, false);
+  if (result.ok) return;
+  assert.equal(result.reason, "not-found");
+});
+
+test("email verification and onboarding are recorded on the row", () => {
+  const created = createUser({
+    email: "progress@radarme.test",
+    password: "a-long-enough-password",
+  });
+  assert.equal(created.ok, true);
+  if (!created.ok) return;
+
+  assert.equal(markEmailVerified(created.user.id), true);
+  assert.equal(markOnboarded(created.user.id), true);
+
+  const reread = findUserById(created.user.id);
+  assert.ok(reread);
+  assert.equal(reread.emailVerified, true);
+  assert.ok(typeof reread.onboardedAt === "number" && reread.onboardedAt > 0);
+});
+
+test("a corrupt genre value degrades to an empty list instead of throwing", async () => {
+  const created = createUser({
+    email: "corrupt@radarme.test",
+    password: "a-long-enough-password",
+  });
+  assert.equal(created.ok, true);
+  if (!created.ok) return;
+
+  // Simulate a hand-edited or truncated row.
+  const { getDb } = await import("./users.server");
+  getDb().prepare("UPDATE users SET genres = ? WHERE id = ?").run("{not json", created.user.id);
+
+  const reread = findUserById(created.user.id);
+  assert.ok(reread);
+  assert.deepEqual(reread.genres, []);
 });
