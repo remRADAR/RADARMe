@@ -1389,6 +1389,15 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
 
       return () => {
         disposed = true;
+        /*
+         * Drop the render callback before tearing anything down. `wakeRef`
+         * outlives the effect (it is a ref on the component), so the frame
+         * scheduler and any hover/visibility handler could still call
+         * `requestRender` after the renderer was disposed — a render against
+         * a dead GL context is exactly the kind of thing that takes the
+         * renderer process down rather than throwing where we can see it.
+         */
+        wakeRef.current = null;
         cancelAnimationFrame(rafId);
         window.clearInterval(todTimer);
         renderer.domElement.removeEventListener("pointerdown", onPointerDown);
@@ -1397,19 +1406,31 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
         renderer.domElement.removeEventListener("wheel", onWheel);
         window.removeEventListener("keydown", onKeyDown);
         window.removeEventListener("resize", onResize);
-        for (const d of disposables) d.dispose();
         /*
-         * Release the GL context, not just the renderer's own objects.
-         * `dispose()` frees three.js resources but leaves the context bound to
-         * the canvas, and the canvas stays in the DOM. Navigating from the
-         * hallway into a room therefore leaked one live context per visit;
-         * browsers cap concurrent contexts, so the tab eventually lost its
-         * context and the renderer process died mid-navigation (e2e saw
-         * "session closed" right after the room URL changed).
+         * Unmount has to be total: the renderer's canvas must leave the DOM,
+         * or the GL context it holds stays alive and every visit to the
+         * hallway leaks one. `dispose()` alone frees three.js objects but
+         * leaves the canvas attached.
+         *
+         * Deliberately NOT calling `forceContextLoss()`: in headless
+         * environments it resolves to SwiftShader and can take the whole
+         * renderer process down instead of releasing gracefully. Detaching the
+         * canvas is the safe equivalent — with no references left, the context
+         * is reclaimed by the browser.
          */
-        renderer.forceContextLoss();
-        renderer.dispose();
-        renderer.domElement.remove();
+        try {
+          renderer.dispose();
+          renderer.domElement.remove();
+        } catch {
+          /* teardown must never throw during navigation */
+        }
+        for (const d of disposables) {
+          try {
+            d.dispose();
+          } catch {
+            /* one bad resource should not abort the rest of the teardown */
+          }
+        }
       };
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
