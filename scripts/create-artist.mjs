@@ -17,8 +17,7 @@
 
 import { createInterface } from "node:readline";
 import { build } from "esbuild";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdtemp, rm, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -64,7 +63,10 @@ if (typeof password !== "string" || password.length < 10) {
 // as the running server, rather than a copy that can drift.
 // Inside the project tree, not the OS temp dir: better-sqlite3 stays external
 // (it is a native addon) and Node resolves it by walking up from this file.
-const outDir = await mkdtemp(join(process.cwd(), "node_modules", ".cache", "radarme-seed-"));
+// mkdtemp needs its parent to exist, so create it first.
+const cacheDir = join(process.cwd(), "node_modules", ".cache");
+await mkdir(cacheDir, { recursive: true });
+const outDir = await mkdtemp(join(cacheDir, "radarme-seed-"));
 
 try {
   const outFile = join(outDir, "users.mjs");

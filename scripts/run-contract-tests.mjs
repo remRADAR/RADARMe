@@ -16,8 +16,7 @@
  */
 
 import { build } from "esbuild";
-import { mkdtemp, rm, readdir, stat } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdtemp, rm, readdir, stat, mkdir } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -51,7 +50,11 @@ if (suites.length === 0) {
 // native addon left external (better-sqlite3) is resolved by Node at runtime,
 // and Node walks up from the importing file. From /tmp it would find no
 // node_modules at all.
-const outDir = await mkdtemp(join(ROOT, "node_modules", ".cache", "radarme-contract-"));
+// mkdtemp needs its parent to exist, and node_modules/.cache does not on a
+// fresh CI checkout, so create it first.
+const cacheDir = join(ROOT, "node_modules", ".cache");
+await mkdir(cacheDir, { recursive: true });
+const outDir = await mkdtemp(join(cacheDir, "radarme-contract-"));
 
 try {
   for (const suite of suites) {
