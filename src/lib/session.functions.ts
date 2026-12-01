@@ -2,8 +2,6 @@ import { createServerFn } from "@tanstack/react-start";
 import { deleteCookie, getCookie, setCookie } from "@tanstack/react-start/server";
 
 import {
-  checkStudioPassword,
-  hasStudioAccessPassword,
   issueSessionFor,
   readSession,
   SESSION_COOKIE,
@@ -11,6 +9,7 @@ import {
   toPublicSession,
   type PublicSession,
 } from "./session.server";
+import { authenticate, createUser, findUserByEmail } from "./users.server";
 
 /**
  * Server-side session functions.
@@ -19,8 +18,9 @@ import {
  * Every call runs on the server. The browser never sees the signing key and
  * never sees the raw token — only the derived `PublicSession`.
  *
- * `createServerFn` is the only route into `session.server.ts`, which is what
- * keeps the secret out of the client bundle.
+ * `createServerFn` is the only route into `session.server.ts` and
+ * `users.server.ts`, which is what keeps the secret and the password hashes out
+ * of the client bundle.
  */
 
 const COOKIE_OPTIONS = {
@@ -34,51 +34,120 @@ const COOKIE_OPTIONS = {
 export const getServerSession = createServerFn({ method: "GET" }).handler(
   async (): Promise<PublicSession> => {
     const token = getCookie(SESSION_COOKIE);
-    const session = await readSession(token);
-    return toPublicSession(session);
+    const verified = await readSession(token);
+    return toPublicSession(verified);
   },
 );
 
 /**
- * Unlock the restricted studio.
+ * Sign in with an artist account.
  *
- * This is the real gate. The password is checked against a SHA-256 digest held
- * in the server environment (`RADARME_STUDIO_ACCESS_SHA256`) using a
- * constant-time comparison, and only a correct answer mints a signed,
- * HttpOnly session cookie. The browser cannot produce that cookie itself.
+ * The password is verified against that account's own scrypt hash. There is no
+ * shared secret anywhere in this path: two artists with the same password get
+ * different hashes (different salts), and revoking one account does not touch
+ * the other.
  *
- * When no digest is configured the function refuses everyone — an
- * unconfigured deployment must not silently become public.
+ * Failure is deliberately uniform — "email or password is not correct" for an
+ * unknown email, a wrong password and a malformed row alike — so the endpoint
+ * cannot be used to discover which emails have accounts.
  */
-export const unlockStudio = createServerFn({ method: "POST" })
+export const signInArtist = createServerFn({ method: "POST" })
   .validator((data: unknown) => {
-    if (typeof data !== "object" || data === null) throw new Error("Missing access password");
-    const { password } = data as { password?: unknown };
-    if (typeof password !== "string" || password.length === 0) {
-      throw new Error("Enter the studio access password.");
+    if (typeof data !== "object" || data === null) throw new Error("Missing credentials");
+    const { email, password } = data as { email?: unknown; password?: unknown };
+    if (typeof email !== "string" || email.trim().length === 0) {
+      throw new Error("Enter your email address.");
     }
-    if (password.length > 512) throw new Error("Access password is too long.");
-    return { password };
+    if (typeof password !== "string" || password.length === 0) {
+      throw new Error("Enter your password.");
+    }
+    if (email.length > 320) throw new Error("That email address is too long.");
+    if (password.length > 512) throw new Error("That password is too long.");
+    return { email, password };
   })
   .handler(async ({ data }): Promise<PublicSession> => {
-    if (!hasStudioAccessPassword()) {
-      throw new Error(
-        "The studio is not open yet: no access password is configured on this server.",
-      );
+    const user = authenticate(data.email, data.password);
+    if (!user) {
+      throw new Error("That email or password is not correct.");
     }
 
-    const ok = await checkStudioPassword(data.password);
-    if (!ok) {
-      // Deliberately vague: do not confirm whether a password exists or how
-      // close a guess was.
-      throw new Error("That access password is not correct.");
-    }
-
-    const token = await issueSessionFor("studio@radarme.local");
+    const token = await issueSessionFor(user);
     setCookie(SESSION_COOKIE, token, { ...COOKIE_OPTIONS, maxAge: SESSION_TTL_SECONDS });
 
-    const session = await readSession(token);
-    return toPublicSession(session);
+    const verified = await readSession(token);
+    return toPublicSession(verified);
+  });
+
+/**
+ * Create an artist account and sign it in.
+ *
+ * The account is created in the `users` table with its own scrypt hash. The
+ * response is the same `PublicSession` shape as sign-in, so the caller does not
+ * need a second round trip.
+ */
+export const registerArtist = createServerFn({ method: "POST" })
+  .validator((data: unknown) => {
+    if (typeof data !== "object" || data === null) throw new Error("Missing details");
+    const { email, password, displayName } = data as {
+      email?: unknown;
+      password?: unknown;
+      displayName?: unknown;
+    };
+    if (typeof email !== "string" || email.trim().length === 0) {
+      throw new Error("Enter your email address.");
+    }
+    if (typeof password !== "string" || password.length < 10) {
+      throw new Error("Choose a password of at least 10 characters.");
+    }
+    if (password.length > 512) throw new Error("That password is too long.");
+    if (displayName !== undefined && typeof displayName !== "string") {
+      throw new Error("That display name is not valid.");
+    }
+    return { email, password, displayName: displayName as string | undefined };
+  })
+  .handler(async ({ data }): Promise<PublicSession> => {
+    const result = createUser({
+      email: data.email,
+      password: data.password,
+      displayName: data.displayName,
+    });
+
+    if (!result.ok) {
+      if (result.reason === "already-exists") {
+        throw new Error("An account with that email already exists.");
+      }
+      if (result.reason === "weak-password") {
+        throw new Error("Choose a password of at least 10 characters.");
+      }
+      throw new Error("Enter a valid email address.");
+    }
+
+    const token = await issueSessionFor(result.user);
+    setCookie(SESSION_COOKIE, token, { ...COOKIE_OPTIONS, maxAge: SESSION_TTL_SECONDS });
+
+    const verified = await readSession(token);
+    return toPublicSession(verified);
+  });
+
+/**
+ * Whether an email already has an account.
+ *
+ * Exposed because the sign-up form needs to say "that email is taken" before
+ * the user picks a password. It is an enumeration surface by design — the
+ * alternative is a worse experience — so it is rate-limit-shaped: it answers
+ * only a boolean and never returns any account detail.
+ */
+export const emailIsRegistered = createServerFn({ method: "POST" })
+  .validator((data: unknown) => {
+    if (typeof data !== "object" || data === null) throw new Error("Missing email");
+    const { email } = data as { email?: unknown };
+    if (typeof email !== "string" || email.trim().length === 0) {
+      throw new Error("Enter your email address.");
+    }
+    return { email };
+  })
+  .handler(async ({ data }): Promise<{ registered: boolean }> => {
+    return { registered: findUserByEmail(data.email) !== null };
   });
 
 export const signOutServer = createServerFn({ method: "POST" }).handler(async (): Promise<void> => {

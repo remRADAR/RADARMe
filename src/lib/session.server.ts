@@ -3,12 +3,11 @@ import "@tanstack/react-start/server-only";
 import {
   buildPayload,
   SESSION_TTL_SECONDS,
-  sha256Hex,
   signSession,
-  timingSafeEqual,
   verifySession,
   type SessionPayload,
 } from "./sessionToken";
+import { findUserById, type PublicUser } from "./users.server";
 
 /**
  * Server-only session issuance and verification.
@@ -18,6 +17,11 @@ import {
  * `*.server.ts` naming convention keep it out of the client bundle — nothing
  * reachable from the browser may import it directly; the only entry point is
  * `session.functions.ts`, through `createServerFn`.
+ *
+ * A session is a signed claim about *which account* is signed in. It is not a
+ * claim about what that account may do: `readSession` re-reads the user row on
+ * every call, so deleting an account or changing its role takes effect on the
+ * next request rather than at token expiry.
  */
 
 export const SESSION_COOKIE = "radarme_session";
@@ -27,6 +31,8 @@ export { SESSION_TTL_SECONDS };
 export type PublicSession = {
   authenticated: boolean;
   email: string | null;
+  displayName: string | null;
+  role: "artist" | "admin" | null;
   /** Milliseconds since epoch, or null when signed out. */
   expiresAt: number | null;
   /** True when no stable secret is configured (documented gap, see below). */
@@ -76,49 +82,52 @@ export function isEphemeralSecret(): boolean {
   return ephemeral;
 }
 
-/**
- * The restricted-room access password, hashed.
- *
- * RADARME_STUDIO_ACCESS_SHA256 holds the lowercase hex SHA-256 of the studio
- * password. It is never sent to the browser; only the digest lives here.
- */
-function studioAccessDigest(): string | undefined {
-  const digest =
-    typeof process !== "undefined" ? process.env?.RADARME_STUDIO_ACCESS_SHA256?.trim() : undefined;
-  return digest && /^[a-f0-9]{64}$/i.test(digest) ? digest.toLowerCase() : undefined;
-}
-
-/** True when the operator has configured a studio password at all. */
-export function hasStudioAccessPassword(): boolean {
-  return studioAccessDigest() !== undefined;
-}
-
-/**
- * Check a submitted studio password against the configured digest.
- * Returns false when no password is configured — an unconfigured deployment
- * must not admit anyone.
- */
-export async function checkStudioPassword(candidate: string): Promise<boolean> {
-  const digest = studioAccessDigest();
-  if (!digest) return false;
-  const actual = await sha256Hex(candidate);
-  return timingSafeEqual(actual, digest);
-}
-
-export async function issueSessionFor(email: string): Promise<string> {
-  const payload = buildPayload(email);
+/** Mint a session for a real account. */
+export async function issueSessionFor(user: PublicUser): Promise<string> {
+  const payload = buildPayload(user.email, undefined, user.id, user.displayName, user.role);
   return signSession(payload, sessionSecret());
 }
 
-export async function readSession(token: string | undefined): Promise<SessionPayload | null> {
-  return verifySession(token, sessionSecret());
+/**
+ * Verify a token *and* confirm the account still exists.
+ *
+ * The signature check alone would keep a deleted account signed in until the
+ * token expired. Re-reading the row makes revocation immediate, and it is the
+ * only place the role is trusted — the role inside the token is a hint for
+ * rendering, never an authorisation decision.
+ */
+export async function readSession(
+  token: string | undefined,
+): Promise<{ session: SessionPayload; user: PublicUser } | null> {
+  const session = await verifySession(token, sessionSecret());
+  if (!session) return null;
+
+  const user = findUserById(session.sub);
+  if (!user) return null;
+
+  return { session, user };
 }
 
-export function toPublicSession(session: SessionPayload | null): PublicSession {
+export function toPublicSession(
+  verified: { session: SessionPayload; user: PublicUser } | null,
+): PublicSession {
+  if (!verified) {
+    return {
+      authenticated: false,
+      email: null,
+      displayName: null,
+      role: null,
+      expiresAt: null,
+      ephemeralSecret: false,
+    };
+  }
+
   return {
-    authenticated: session !== null,
-    email: session?.email ?? null,
-    expiresAt: session ? session.exp * 1000 : null,
-    ephemeralSecret: session === null ? false : isEphemeralSecret(),
+    authenticated: true,
+    email: verified.user.email,
+    displayName: verified.user.displayName,
+    role: verified.user.role,
+    expiresAt: verified.session.exp * 1000,
+    ephemeralSecret: isEphemeralSecret(),
   };
 }

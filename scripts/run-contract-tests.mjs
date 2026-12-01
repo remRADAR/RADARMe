@@ -47,7 +47,11 @@ if (suites.length === 0) {
   process.exit(1);
 }
 
-const outDir = await mkdtemp(join(tmpdir(), "radarme-contract-"));
+// The bundle must live inside the project tree, not in the OS temp dir: a
+// native addon left external (better-sqlite3) is resolved by Node at runtime,
+// and Node walks up from the importing file. From /tmp it would find no
+// node_modules at all.
+const outDir = await mkdtemp(join(ROOT, "node_modules", ".cache", "radarme-contract-"));
 
 try {
   for (const suite of suites) {
@@ -66,6 +70,10 @@ try {
       target: "node20",
       // Resolve the "@/"" alias used across the codebase.
       alias: { "@": SRC },
+      // better-sqlite3 is a native addon: esbuild cannot bundle the .node
+      // binary, so leave it as a runtime require. The suite imports it through
+      // users.server.ts, which is why this is needed here.
+      external: ["better-sqlite3"],
       logLevel: "warning",
     });
 

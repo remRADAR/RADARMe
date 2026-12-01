@@ -5,6 +5,7 @@ import {
   Globe2,
   KeyRound,
   Lock,
+  Mail,
   Radio,
   ShieldCheck,
   Sparkles,
@@ -20,7 +21,7 @@ import {
   type PricingTierData,
 } from "@/components/hub";
 import { ROOMS } from "@/config/environment";
-import { getServerSession, unlockStudio } from "@/lib/session.functions";
+import { getServerSession, signInArtist } from "@/lib/session.functions";
 
 /**
  * Room 05 — RADARMusic Distribution Services (RESTRICTED)
@@ -30,17 +31,20 @@ import { getServerSession, unlockStudio } from "@/lib/session.functions";
  * celestial universe at /radarmusic, and separate from the RADARHub
  * submission station at /hub/distribution.
  *
- * ACCESS — SERVER-ENFORCED
- * ------------------------
+ * ACCESS — SERVER-ENFORCED, PER ARTIST
+ * ------------------------------------
  * The loader below runs on the server and reads an HttpOnly, HMAC-signed
- * session cookie. The studio markup is only produced when that cookie verifies.
- * A visitor cannot reach it by writing localStorage, by editing the DOM, or by
- * calling the unlock endpoint with a wrong password: the password is compared
- * against a SHA-256 digest held in the server environment, in constant time.
+ * session cookie. The studio markup is only produced when that cookie verifies
+ * *and* the account it names still exists in the `users` table.
  *
- * The remaining gap is credential *provisioning*, not enforcement: there is no
- * user table yet, so the studio is unlocked by a single shared access password
- * rather than per-artist accounts. See routeMap.ts.
+ * Each artist signs in with their own email and password. The password is
+ * verified against that account's own scrypt hash — there is no shared secret,
+ * so revoking one artist does not affect another, and two artists who happen to
+ * choose the same password still get different hashes.
+ *
+ * A visitor cannot reach the studio by writing localStorage, by editing the
+ * DOM, or by forging a cookie: the signature is checked with a key that never
+ * leaves the server, and the account is re-read from the table on every load.
  */
 
 const room = ROOMS.distribution;
@@ -125,6 +129,19 @@ function DistributionStudio() {
         <Stat icon={<Globe2 size={14} />} label="Territories" value="200+" />
       </section>
 
+      <section className="flex items-center gap-3 rounded-2xl bg-surface p-3 hairline elev-1">
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-surface-2 text-gold">
+          <Mail size={15} />
+        </span>
+        <div className="min-w-0">
+          <p className="truncate text-sm font-semibold">{session.displayName}</p>
+          <p className="truncate text-xs text-muted-foreground">{session.email}</p>
+        </div>
+        <span className="ml-auto shrink-0 rounded-full bg-surface-2 px-2.5 py-1 text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
+          {session.role}
+        </span>
+      </section>
+
       <section className="space-y-3">
         <SectionHeader title="Release workspace" hint="Artwork preview · replace anytime" />
         <ReleaseCard title="Untitled release" artist="Your artist profile" />
@@ -193,13 +210,14 @@ function DistributionStudio() {
 /**
  * The restricted-room gate.
  *
- * Submits the access password to the server. The server decides; this component
- * only renders the outcome. A wrong password never reveals whether a password
- * is configured, and a correct one sets an HttpOnly cookie this component
- * cannot read or forge.
+ * Submits the artist's own email and password to the server. The server
+ * decides; this component only renders the outcome. A wrong password never
+ * reveals whether an account exists, and a correct one sets an HttpOnly cookie
+ * this component cannot read or forge.
  */
 function RestrictedGate() {
   const router = useRouter();
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -207,18 +225,22 @@ function RestrictedGate() {
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
     setError(null);
+    if (!email.includes("@")) {
+      setError("Enter the email address on your artist account.");
+      return;
+    }
     if (!password) {
-      setError("Enter the studio access password.");
+      setError("Enter your password.");
       return;
     }
     setBusy(true);
     try {
-      await unlockStudio({ data: { password } });
+      await signInArtist({ data: { email: email.trim(), password } });
       setPassword("");
       // Re-run the loader so the server re-evaluates the new cookie.
       await router.invalidate();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not unlock the studio.");
+      setError(cause instanceof Error ? cause.message : "Could not sign in.");
     } finally {
       setBusy(false);
     }
@@ -235,21 +257,45 @@ function RestrictedGate() {
         </p>
         <h1 className="mt-2 font-display text-2xl font-semibold">{room.title}</h1>
         <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-          The professional studio is a restricted room. Enter the studio access password to manage
+          The professional studio is a restricted room. Sign in with your artist account to manage
           releases, DSP delivery and the RADARKit workspace.
         </p>
 
         <form onSubmit={onSubmit} noValidate className="mt-6 space-y-3 text-left">
           <label
-            htmlFor="studio-access"
+            htmlFor="studio-email"
             className="block text-[11px] uppercase tracking-[0.2em] text-muted-foreground"
           >
-            Access password
+            Email
+          </label>
+          <div className="flex items-center gap-2 rounded-lg bg-surface-2 px-3 hairline">
+            <Mail size={14} className="shrink-0 text-muted-foreground" />
+            <input
+              id="studio-email"
+              type="email"
+              inputMode="email"
+              autoComplete="username"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              disabled={busy}
+              className="min-h-10 w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground/60"
+              placeholder="you@artist.com"
+            />
+          </div>
+
+          <label
+            htmlFor="studio-password"
+            className="block text-[11px] uppercase tracking-[0.2em] text-muted-foreground"
+          >
+            Password
           </label>
           <div className="flex items-center gap-2 rounded-lg bg-surface-2 px-3 hairline">
             <KeyRound size={14} className="shrink-0 text-muted-foreground" />
             <input
-              id="studio-access"
+              id="studio-password"
               type="password"
               autoComplete="current-password"
               value={password}
@@ -271,16 +317,16 @@ function RestrictedGate() {
             disabled={busy}
             className="inline-flex min-h-10 w-full items-center justify-center rounded-lg bg-gold px-4 text-sm font-semibold text-gold-foreground transition-transform active:scale-95 disabled:opacity-60"
           >
-            {busy ? "Checking…" : "Unlock studio"}
+            {busy ? "Signing in…" : "Sign in to the studio"}
           </button>
         </form>
 
         <div className="mt-4 flex flex-wrap justify-center gap-2">
           <Link
-            to="/auth/login"
+            to="/auth/register"
             className="inline-flex min-h-10 items-center rounded-lg bg-surface-2 px-4 text-sm font-medium text-foreground hairline transition-transform active:scale-95"
           >
-            Sign in
+            Create an artist account
           </Link>
           <Link
             to="/"
@@ -291,8 +337,8 @@ function RestrictedGate() {
         </div>
 
         <p className="mt-5 text-[11px] leading-relaxed text-muted-foreground/70">
-          Access is verified on the server against a signed session cookie. The studio content is
-          not sent to a browser that has not unlocked it.
+          Access is verified on the server against your own account. The studio content is not sent
+          to a browser that has not signed in.
         </p>
       </div>
     </div>

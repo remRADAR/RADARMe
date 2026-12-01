@@ -14,10 +14,16 @@
  * read it either way.
  */
 
+export type SessionRole = "artist" | "admin";
+
 export type SessionPayload = {
-  /** Opaque subject id. */
+  /** The `users.id` this session was minted for. */
   sub: string;
   email: string;
+  /** Display name at the time of issue. Cosmetic only — never authorises. */
+  name: string;
+  /** Role at the time of issue. Re-checked against the table on every load. */
+  role: SessionRole;
   /** Seconds since epoch. */
   iat: number;
   /** Seconds since epoch. */
@@ -107,6 +113,8 @@ export async function verifySession(
   if (
     typeof payload?.sub !== "string" ||
     typeof payload?.email !== "string" ||
+    typeof payload?.name !== "string" ||
+    (payload?.role !== "artist" && payload?.role !== "admin") ||
     typeof payload?.iat !== "number" ||
     typeof payload?.exp !== "number"
   ) {
@@ -122,10 +130,14 @@ export function buildPayload(
   email: string,
   nowSeconds = Math.floor(Date.now() / 1000),
   subject?: string,
+  name = "",
+  role: SessionRole = "artist",
 ): SessionPayload {
   return {
     sub: subject ?? crypto.randomUUID(),
     email,
+    name,
+    role,
     iat: nowSeconds,
     exp: nowSeconds + SESSION_TTL_SECONDS,
   };
