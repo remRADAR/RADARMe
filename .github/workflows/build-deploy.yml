@@ -41,6 +41,11 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      # Phase 0 architecture gate. Fails the build if the environment registry,
+      # route map, asset manifest or assistant contract is broken.
+      - name: Architecture contract tests
+        run: npm run test:contract
+
       - name: Build production Worker
         run: npm run build
 
