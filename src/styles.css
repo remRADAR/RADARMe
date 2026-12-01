@@ -78,13 +78,8 @@
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
   --shadow-elev-1: 0 1px 0 0 oklch(1 0 0 / 0.04) inset, 0 1px 2px 0 oklch(0 0 0 / 0.4);
   --shadow-elev-2: 0 1px 0 0 oklch(1 0 0 / 0.05) inset, 0 8px 24px -6px oklch(0 0 0 / 0.55);
-  --shadow-glow-gold:
-    0 0 0 1px oklch(1 0 0 / 0.35), 0 8px 28px -8px oklch(1 0 0 / 0.28);
-  --gradient-radial-gold: radial-gradient(
-    60% 60% at 50% 40%,
-    oklch(1 0 0 / 0.16),
-    transparent 70%
-  );
+  --shadow-glow-gold: 0 0 0 1px oklch(1 0 0 / 0.35), 0 8px 28px -8px oklch(1 0 0 / 0.28);
+  --gradient-radial-gold: radial-gradient(60% 60% at 50% 40%, oklch(1 0 0 / 0.16), transparent 70%);
   --gradient-surface: linear-gradient(180deg, oklch(0.16 0 0), oklch(0.12 0 0));
 }
 
@@ -1053,6 +1048,13 @@ body {
   inset: 0;
   z-index: 12;
   pointer-events: none;
+  /*
+   * Single source of truth for the floating emblem's footprint. The logo and
+   * every panel that shares the bottom-left column read this, so growing the
+   * mark can never silently bury a control underneath it.
+   */
+  --studio-logo-size: clamp(132px, 14.2vw, 204px);
+  --studio-logo-gap: 16px;
 }
 
 .studio-global-hud {
@@ -1282,13 +1284,13 @@ body {
   align-items: center;
   justify-content: center;
   position: relative;
-  /* The emblem is the anchor of the frame: roughly 3× its previous size. */
-  --logo-size: clamp(132px, 14.2vw, 204px);
+  /* The emblem is the anchor of the frame: roughly 3× its previous size.
+     The size lives on the HUD so panels sharing this column can clear it. */
+  --logo-size: var(--studio-logo-size, clamp(132px, 14.2vw, 204px));
   width: var(--logo-size);
   height: var(--logo-size);
   /* A top shadow only: the mark should sit on the floor, not glow all round. */
-  filter: drop-shadow(0 -2px 6px rgba(0, 0, 0, 0.35))
-    drop-shadow(0 10px 22px rgba(0, 0, 0, 0.5));
+  filter: drop-shadow(0 -2px 6px rgba(0, 0, 0, 0.35)) drop-shadow(0 10px 22px rgba(0, 0, 0, 0.5));
   transition: transform 180ms ease;
 }
 
@@ -1416,7 +1418,16 @@ body {
 .studio-hallway-door-reveal--floating {
   position: absolute;
   left: clamp(16px, 2.4vw, 34px);
-  bottom: max(106px, calc(env(safe-area-inset-bottom) + 96px));
+  /*
+   * Clear the floating emblem. The logo is 3× its old size and shares this
+   * bottom-left column, so the panel is offset by the logo's real footprint
+   * plus a gap. Hardcoding a small offset here is what let the enlarged mark
+   * cover the "Enter" button and swallow its clicks.
+   */
+  bottom: calc(
+    max(18px, env(safe-area-inset-bottom)) + var(--studio-logo-size, 204px) +
+      var(--studio-logo-gap, 16px)
+  );
 }
 
 .studio-hallway-mode-switch {
@@ -1757,8 +1768,16 @@ body {
     padding: 14px;
   }
 
+  /*
+   * Same clearance rule as desktop. The logo is scaled to 0.92 here, so the
+   * unscaled footprint is a safe (slightly generous) bound — never a smaller
+   * hardcoded offset, which is what buried the Enter button on phones.
+   */
   .studio-hallway-door-reveal--floating {
-    bottom: max(144px, calc(env(safe-area-inset-bottom) + 132px));
+    bottom: calc(
+      max(18px, env(safe-area-inset-bottom)) + var(--studio-logo-size, 204px) +
+        var(--studio-logo-gap, 16px)
+    );
   }
 
   .studio-hallway-icon-label {
@@ -1784,6 +1803,15 @@ body {
   .studio-hallway-floating-logo {
     transform: scale(0.72);
     transform-origin: bottom left;
+  }
+
+  /*
+   * On a 430px-tall landscape phone the emblem plus a full panel will not fit
+   * in one column. Shrink the emblem's reserved footprint to match its 0.72
+   * scale so the panel still clears it and stays on screen.
+   */
+  .studio-hallway-hud {
+    --studio-logo-size: clamp(95px, 10.2vw, 147px);
   }
 }
 
