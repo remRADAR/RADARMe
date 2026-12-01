@@ -6,6 +6,14 @@ RADARMe is a React 19 / TanStack Start prototype with deterministic mock service
 
 The main application root now begins with the bundled Framer-derived RADARCharts opening layer before revealing the dashboard.
 
+## Registry-Driven GL Rooms (the plan comes to life)
+
+- New generic stage: `src/components/rooms/RegistryRoomStage.tsx`. It renders any room purely from the environment registry: the room's declared lighting preset (ambient, key, accent, atmosphere, device-theme sync) drives lights and fog, and every declared hotspot becomes a physical exhibit (pedestal, glowing artifact, painted plaque) at its registered room-space position, wired to its declared destination. Internal destinations navigate, external open in a new tab, and pending destinations stay inert per the truthfulness contract. Adding or editing a room never touches the stage.
+- Room 03 RADARStore (`/market`) is the first conversion: Service Catalogue exhibit (to /hub), Orders & Wallet exhibit (to /hub/orders), and the architectural billboard on the back wall carrying the REM mark. The registry keeps the store/hub split intact: the store discovers and routes to services; submissions stay in the Hub.
+- The RADARRoom GL stage gained its missing registry element: the glowing Ticker Wall band on the back wall with the eight partner marks. The rotary telephone now follows its registry destination (/intelligence/chat, the in-app assistant) instead of dispatching the Mochi event directly.
+- `/market` is a full-bleed route in the app shell. Rooms 04 (Hub), 05 (Distribution) and 06 (MotherLand) convert onto the same generic stage next.
+- Not yet verified in this session: `npm run build`, `npx tsc --noEmit`, browser QA. Run `npm run verify` before the next deploy.
+
 ## Entry Feelings + Look-back Gallery Data
 
 - Door openings now carry a feeling. The parallel universe door (`/radarmusic`) enters through a light beam: a bright shaft catches the visitor for a full second before the galaxy takes over (`.studio-hallway-transition.is-beam` in `src/styles.css`, keyed in `src/routes/index.tsx`). Normal rooms keep the plain open-and-enter beat, and the exit keeps its closing-door beat. Reduced-motion visitors skip the beam animation.

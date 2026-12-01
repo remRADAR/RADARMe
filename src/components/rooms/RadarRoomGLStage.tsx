@@ -21,7 +21,7 @@ const ROOM_PROPS: Record<RoomPropId, RoomPropMeta> = {
   tv: { id: "tv", label: "RADAR TV screen", to: "/network/tv" },
   vinyl: { id: "vinyl", label: "STAY AKTIV vinyl", to: "/network/playlists" },
   boombox: { id: "boombox", label: "Stereo boombox", to: "/network/discovery", action: "audio" },
-  telephone: { id: "telephone", label: "Rotary telephone — speak to RADAR", action: "mochi" },
+  telephone: { id: "telephone", label: "Rotary telephone — speak to RADAR", to: "/intelligence/chat" },
   portrait: { id: "portrait", label: "Framed portrait — RADAR Magazine", to: "/network/magazine" },
 };
 
@@ -440,6 +440,37 @@ function RadarRoomGLCanvas() {
     tagProps(portraitGroup, "portrait", propMeshes);
     propGroups.portrait = portraitGroup;
 
+    // ---- Ticker Wall (registry hotspot hs-room-ticker, hover-only) ----
+    const tickerTextures: THREE.Texture[] = [];
+    const tickerBand = new THREE.Mesh(
+      new THREE.PlaneGeometry(8.4, 1.05),
+      new THREE.MeshStandardMaterial({ color: 0x0d0a07, roughness: 0.35, metalness: 0.25 }),
+    );
+    tickerBand.position.set(0, 2.55, -6.96);
+    scene.add(tickerBand);
+    const tickerGlow = new THREE.PointLight(0xffc766, 4, 6, 2);
+    tickerGlow.position.set(0, 2.4, -6.2);
+    scene.add(tickerGlow);
+    const tickerLoader = new THREE.TextureLoader();
+    for (let i = 0; i < 8; i++) {
+      const num = String(i + 1).padStart(2, "0");
+      const logoMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.9 });
+      const logo = new THREE.Mesh(new THREE.PlaneGeometry(0.78, 0.26), logoMat);
+      logo.position.set(-3.5 + i * 1.0, 2.55, -6.94);
+      scene.add(logo);
+      tickerLoader.load(
+        "/media/framer-home/ticker-logo-" + num + ".png",
+        (tex) => {
+          tex.colorSpace = THREE.SRGBColorSpace;
+          logoMat.map = tex;
+          logoMat.needsUpdate = true;
+          tickerTextures.push(tex);
+        },
+        undefined,
+        () => {},
+      );
+    }
+
     // ---- Entry glide: camera steps in through the door, door shuts behind ----
     const ENTRY_MS = reducedMotion ? 0 : 2600;
     const REST_Z = 3.35;
@@ -643,6 +674,7 @@ function RadarRoomGLCanvas() {
       textures.rugTex.dispose();
       textures.staticTex.dispose();
       textures.portraitTex.dispose();
+      for (const t of tickerTextures) t.dispose();
       renderer.dispose();
       container.innerHTML = "";
     };
