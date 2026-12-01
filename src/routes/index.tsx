@@ -503,7 +503,9 @@ function StudioHallwayPage() {
               className="font-mono text-xs uppercase tracking-[0.24em]"
               style={{ color: enteringDoor.accentHex }}
             >
-              {enteringDoor.isExit ? "The door closes behind you" : `Entering Room ${enteringDoor.number}`}
+              {enteringDoor.isExit
+                ? "The door closes behind you"
+                : `Entering Room ${enteringDoor.number}`}
             </p>
             <h2
               className="text-4xl font-semibold uppercase sm:text-5xl"

@@ -53,7 +53,10 @@ let done = false;
 try {
   const sharp = (await import("sharp")).default;
   for (const [name, size] of stale) {
-    await sharp(master).resize(size, size, { fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } }).png({ compressionLevel: 9 }).toFile(join(brand, name));
+    await sharp(master)
+      .resize(size, size, { fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } })
+      .png({ compressionLevel: 9 })
+      .toFile(join(brand, name));
   }
   done = true;
 } catch {

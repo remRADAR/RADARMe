@@ -23,9 +23,7 @@ test("every registry room is reachable — directly or through its wing", () => 
   );
   for (const room of routable) {
     const direct = doorForRoom(scene, room.id);
-    const viaWing = scene.doors.find((d) =>
-      d.subRooms.some((s) => s.to === room.route),
-    );
+    const viaWing = scene.doors.find((d) => d.subRooms.some((s) => s.to === room.route));
     assert.ok(direct || viaWing, `room ${room.id} is unreachable from the hallway`);
   }
 });

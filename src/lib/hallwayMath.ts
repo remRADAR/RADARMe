@@ -141,11 +141,7 @@ export function snapToNearestAngle(target: number, angles: number[]): number {
 }
 
 /** Step to the next anchor angle in a direction. */
-export function stepToAdjacentAngle(
-  current: number,
-  angles: number[],
-  direction: 1 | -1,
-): number {
+export function stepToAdjacentAngle(current: number, angles: number[], direction: 1 | -1): number {
   if (angles.length === 0) return current;
   const sorted = [...angles].sort((a, b) => a - b);
   const eps = 1e-4;
@@ -195,7 +191,11 @@ export function easeExpoOut(t: number): number {
  * Per-component focus glide easing so tangential travel leads while the yaw
  * turn lags smoothly into alignment.
  */
-export function interpolateFocusPose(from: CameraPose, to: CameraPose, progress: number): CameraPose {
+export function interpolateFocusPose(
+  from: CameraPose,
+  to: CameraPose,
+  progress: number,
+): CameraPose {
   const t = Math.max(0, Math.min(1, progress));
   const kTh = easeQuartOut(t);
   const kYaw = easeQuadOut(t);

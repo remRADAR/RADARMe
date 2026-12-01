@@ -176,7 +176,10 @@ function drawSkyline(
   // A soft haze band between depth layers for atmospheric perspective.
   const haze = ctx.createLinearGradient(0, h * baseY - 120, 0, h * baseY + 40);
   haze.addColorStop(0, "rgba(0,0,0,0)");
-  haze.addColorStop(1, `rgba(${Math.round(120 + daylight * 90)},${Math.round(140 + daylight * 80)},${Math.round(170 + daylight * 60)},${0.1 + band * 0.05})`);
+  haze.addColorStop(
+    1,
+    `rgba(${Math.round(120 + daylight * 90)},${Math.round(140 + daylight * 80)},${Math.round(170 + daylight * 60)},${0.1 + band * 0.05})`,
+  );
   ctx.fillStyle = haze;
   ctx.fillRect(0, h * baseY - 120, w, 160);
 }
@@ -302,8 +305,7 @@ export function createDoorSignTexture(
   canvas.height = h;
   const ctx = canvas.getContext("2d")!;
 
-  const accent =
-    !isDark && door.accentHex.toUpperCase() === "#FFFFFF" ? "#18181b" : door.accentHex;
+  const accent = !isDark && door.accentHex.toUpperCase() === "#FFFFFF" ? "#18181b" : door.accentHex;
 
   const bg = ctx.createLinearGradient(0, 0, 0, h);
   bg.addColorStop(0, isDark ? "#15161d" : "#ffffff");

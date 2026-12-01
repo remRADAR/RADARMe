@@ -146,19 +146,84 @@ export interface HallwayScene {
  * this repository (`public/media/drive-hero`). They are 1080×1920 portrait
  * hero art, which is why the frames are portrait.
  */
-export const HALLWAY_HERO_IMAGES: Array<{ src: string; title: string; artist: string; era: string }> = [
-  { src: "/media/drive-hero/01-untitled-design-25.webp", title: "Signal One", artist: "remRADAR", era: "HERO SERIES · 01" },
-  { src: "/media/drive-hero/02-untitled-design-4.webp", title: "Night Frequency", artist: "remRADAR", era: "HERO SERIES · 02" },
-  { src: "/media/drive-hero/03-untitled-design-20.webp", title: "Lagos After Dark", artist: "remRADAR", era: "HERO SERIES · 03" },
-  { src: "/media/drive-hero/04-untitled-design-31.webp", title: "The Long Wave", artist: "remRADAR", era: "HERO SERIES · 04" },
-  { src: "/media/drive-hero/05-untitled-design-23.webp", title: "Static Bloom", artist: "remRADAR", era: "HERO SERIES · 05" },
-  { src: "/media/drive-hero/06-untitled-design-10.webp", title: "Copper Hour", artist: "remRADAR", era: "HERO SERIES · 06" },
-  { src: "/media/drive-hero/07-untitled-design-21.webp", title: "Deep Field", artist: "remRADAR", era: "HERO SERIES · 07" },
-  { src: "/media/drive-hero/08-untitled-design-7.webp", title: "Paper Radio", artist: "remRADAR", era: "HERO SERIES · 08" },
-  { src: "/media/drive-hero/09-untitled-design-29.webp", title: "Velvet Room", artist: "remRADAR", era: "HERO SERIES · 09" },
-  { src: "/media/drive-hero/10-untitled-design-39.webp", title: "Blue Transit", artist: "remRADAR", era: "HERO SERIES · 10" },
-  { src: "/media/drive-hero/11-untitled-design-26.webp", title: "Mother Tongue", artist: "remRADAR", era: "HERO SERIES · 11" },
-  { src: "/media/drive-hero/12-untitled-design-42.webp", title: "Last Transmission", artist: "remRADAR", era: "HERO SERIES · 12" },
+export const HALLWAY_HERO_IMAGES: Array<{
+  src: string;
+  title: string;
+  artist: string;
+  era: string;
+}> = [
+  {
+    src: "/media/drive-hero/01-untitled-design-25.webp",
+    title: "Signal One",
+    artist: "remRADAR",
+    era: "HERO SERIES · 01",
+  },
+  {
+    src: "/media/drive-hero/02-untitled-design-4.webp",
+    title: "Night Frequency",
+    artist: "remRADAR",
+    era: "HERO SERIES · 02",
+  },
+  {
+    src: "/media/drive-hero/03-untitled-design-20.webp",
+    title: "Lagos After Dark",
+    artist: "remRADAR",
+    era: "HERO SERIES · 03",
+  },
+  {
+    src: "/media/drive-hero/04-untitled-design-31.webp",
+    title: "The Long Wave",
+    artist: "remRADAR",
+    era: "HERO SERIES · 04",
+  },
+  {
+    src: "/media/drive-hero/05-untitled-design-23.webp",
+    title: "Static Bloom",
+    artist: "remRADAR",
+    era: "HERO SERIES · 05",
+  },
+  {
+    src: "/media/drive-hero/06-untitled-design-10.webp",
+    title: "Copper Hour",
+    artist: "remRADAR",
+    era: "HERO SERIES · 06",
+  },
+  {
+    src: "/media/drive-hero/07-untitled-design-21.webp",
+    title: "Deep Field",
+    artist: "remRADAR",
+    era: "HERO SERIES · 07",
+  },
+  {
+    src: "/media/drive-hero/08-untitled-design-7.webp",
+    title: "Paper Radio",
+    artist: "remRADAR",
+    era: "HERO SERIES · 08",
+  },
+  {
+    src: "/media/drive-hero/09-untitled-design-29.webp",
+    title: "Velvet Room",
+    artist: "remRADAR",
+    era: "HERO SERIES · 09",
+  },
+  {
+    src: "/media/drive-hero/10-untitled-design-39.webp",
+    title: "Blue Transit",
+    artist: "remRADAR",
+    era: "HERO SERIES · 10",
+  },
+  {
+    src: "/media/drive-hero/11-untitled-design-26.webp",
+    title: "Mother Tongue",
+    artist: "remRADAR",
+    era: "HERO SERIES · 11",
+  },
+  {
+    src: "/media/drive-hero/12-untitled-design-42.webp",
+    title: "Last Transmission",
+    artist: "remRADAR",
+    era: "HERO SERIES · 12",
+  },
 ];
 
 /* ------------------------------------------------------------------ */

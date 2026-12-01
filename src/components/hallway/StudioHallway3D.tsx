@@ -346,7 +346,16 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
         if (height <= 0.001) return;
         const segs = Math.max(3, Math.ceil((span / (Math.PI * 2)) * 160));
         const geo = track(
-          new THREE.CylinderGeometry(radius, radius, height, segs, 1, true, Math.PI / 2 - thEnd, span),
+          new THREE.CylinderGeometry(
+            radius,
+            radius,
+            height,
+            segs,
+            1,
+            true,
+            Math.PI / 2 - thEnd,
+            span,
+          ),
         );
         const mesh = new THREE.Mesh(geo, material);
         mesh.position.y = yBottom + height / 2;
@@ -363,7 +372,15 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
       let cursor = 0;
       for (const opening of doorOpenings) {
         addArc(cursor, opening.start, 0, HALLWAY_WALL_HEIGHT, HALLWAY_R_OUTER, wallMat, false);
-        addArc(opening.start, opening.end, DOOR_HEIGHT, HALLWAY_WALL_HEIGHT, HALLWAY_R_OUTER, wallMat, false);
+        addArc(
+          opening.start,
+          opening.end,
+          DOOR_HEIGHT,
+          HALLWAY_WALL_HEIGHT,
+          HALLWAY_R_OUTER,
+          wallMat,
+          false,
+        );
         cursor = opening.end;
       }
       addArc(cursor, Math.PI * 2, 0, HALLWAY_WALL_HEIGHT, HALLWAY_R_OUTER, wallMat, false);
@@ -371,7 +388,12 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
       const winOpenings = scene3d.windows
         .map((w) => {
           const half = Math.atan2(w.width / 2, HALLWAY_R_INNER);
-          return { start: w.angle - half, end: w.angle + half, sill: w.sillY, top: w.sillY + w.height };
+          return {
+            start: w.angle - half,
+            end: w.angle + half,
+            sill: w.sillY,
+            top: w.sillY + w.height,
+          };
         })
         .sort((a, b) => a.start - b.start);
 
@@ -385,14 +407,28 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
       addArc(icursor, Math.PI * 2, 0, HALLWAY_WALL_HEIGHT, HALLWAY_R_INNER, galleryMat, true);
 
       const baseGeo = track(
-        new THREE.CylinderGeometry(HALLWAY_R_OUTER - 0.05, HALLWAY_R_OUTER - 0.05, 0.2, 128, 1, true),
+        new THREE.CylinderGeometry(
+          HALLWAY_R_OUTER - 0.05,
+          HALLWAY_R_OUTER - 0.05,
+          0.2,
+          128,
+          1,
+          true,
+        ),
       );
       const base = new THREE.Mesh(baseGeo, walnutMat);
       base.position.y = 0.1;
       scene.add(base);
 
       const innerBaseGeo = track(
-        new THREE.CylinderGeometry(HALLWAY_R_INNER + 0.05, HALLWAY_R_INNER + 0.05, 0.2, 128, 1, true),
+        new THREE.CylinderGeometry(
+          HALLWAY_R_INNER + 0.05,
+          HALLWAY_R_INNER + 0.05,
+          0.2,
+          128,
+          1,
+          true,
+        ),
       );
       const innerBase = new THREE.Mesh(innerBaseGeo, walnutMat);
       innerBase.position.y = 0.1;
@@ -638,7 +674,9 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
       const matGeo = track(new THREE.PlaneGeometry(HALLWAY_FRAME_W + 0.02, HALLWAY_FRAME_H + 0.02));
       const artGeo = track(new THREE.PlaneGeometry(HALLWAY_FRAME_W - 0.12, HALLWAY_FRAME_H - 0.12));
       const labelGeo = track(new THREE.PlaneGeometry(1.0, 0.31));
-      const matBoardMat = track(new THREE.MeshStandardMaterial({ color: 0xf6f2ea, roughness: 0.92 }));
+      const matBoardMat = track(
+        new THREE.MeshStandardMaterial({ color: 0xf6f2ea, roughness: 0.92 }),
+      );
 
       for (const frame of scene3d.frames) {
         const group = new THREE.Group();
@@ -670,35 +708,32 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
         let tex = texCache.get(frame.imageUrl);
         if (!tex) {
           tex = track(
-            texLoader.load(
-              frame.imageUrl,
-              (loaded) => {
-                // Cover-fit: crop the image to the frame's aspect instead of
-                // stretching it. The hero series is 9:16 portrait; the frames
-                // are taller than wide but not that tall, so without this the
-                // art is visibly squashed.
-                const img = loaded.image as { width?: number; height?: number } | undefined;
-                const iw = img?.width ?? 0;
-                const ih = img?.height ?? 0;
-                if (iw > 0 && ih > 0) {
-                  const frameAspect = (HALLWAY_FRAME_W - 0.12) / (HALLWAY_FRAME_H - 0.12);
-                  const imgAspect = iw / ih;
-                  if (imgAspect > frameAspect) {
-                    // Image is wider: crop the sides.
-                    const scale = frameAspect / imgAspect;
-                    loaded.repeat.set(scale, 1);
-                    loaded.offset.set((1 - scale) / 2, 0);
-                  } else {
-                    // Image is taller: crop top and bottom.
-                    const scale = imgAspect / frameAspect;
-                    loaded.repeat.set(1, scale);
-                    loaded.offset.set(0, (1 - scale) / 2);
-                  }
-                  loaded.needsUpdate = true;
+            texLoader.load(frame.imageUrl, (loaded) => {
+              // Cover-fit: crop the image to the frame's aspect instead of
+              // stretching it. The hero series is 9:16 portrait; the frames
+              // are taller than wide but not that tall, so without this the
+              // art is visibly squashed.
+              const img = loaded.image as { width?: number; height?: number } | undefined;
+              const iw = img?.width ?? 0;
+              const ih = img?.height ?? 0;
+              if (iw > 0 && ih > 0) {
+                const frameAspect = (HALLWAY_FRAME_W - 0.12) / (HALLWAY_FRAME_H - 0.12);
+                const imgAspect = iw / ih;
+                if (imgAspect > frameAspect) {
+                  // Image is wider: crop the sides.
+                  const scale = frameAspect / imgAspect;
+                  loaded.repeat.set(scale, 1);
+                  loaded.offset.set((1 - scale) / 2, 0);
+                } else {
+                  // Image is taller: crop top and bottom.
+                  const scale = imgAspect / frameAspect;
+                  loaded.repeat.set(1, scale);
+                  loaded.offset.set(0, (1 - scale) / 2);
                 }
-                requestRender();
-              },
-            ),
+                loaded.needsUpdate = true;
+              }
+              requestRender();
+            }),
           );
           tex.colorSpace = THREE.SRGBColorSpace;
           tex.anisotropy = maxAniso;
@@ -849,11 +884,7 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
         sun.intensity = 0.12 + d * 1.15;
         sun.color.setHex(w > 0.4 ? 0xffd9a8 : d > 0.5 ? 0xfff6e8 : 0x9ec5ff);
         const el = Math.max(0.08, Math.sin(t.sunElevation));
-        sun.position.set(
-          Math.cos(t.sunAzimuth) * 30,
-          el * 26 + 4,
-          Math.sin(t.sunAzimuth) * 30,
-        );
+        sun.position.set(Math.cos(t.sunAzimuth) * 30, el * 26 + 4, Math.sin(t.sunAzimuth) * 30);
 
         fill.intensity = 0.12 + (1 - d) * 0.4;
 
@@ -1140,7 +1171,11 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
       const onKeyDown = (e: KeyboardEvent) => {
         if (flagsRef.current.isOverlayOpen) return;
         const t = e.target as HTMLElement | null;
-        if (t?.isContentEditable || t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement)
+        if (
+          t?.isContentEditable ||
+          t instanceof HTMLInputElement ||
+          t instanceof HTMLTextAreaElement
+        )
           return;
 
         if (e.key === "Escape") {

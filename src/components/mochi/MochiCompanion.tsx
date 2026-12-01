@@ -12,6 +12,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { Root } from "react-dom/client";
 import { loadMochi } from "@/vendor/mochi/Mochi";
 
 /**
@@ -23,7 +24,7 @@ function MochiFigure(props: Record<string, unknown>) {
   const host = useRef<HTMLSpanElement | null>(null);
   useEffect(() => {
     let cancelled = false;
-    let root: { unmount: () => void } | null = null;
+    let root: Root | null = null;
     (async () => {
       const [{ createRoot }, React, Mochi] = await Promise.all([
         import("react-dom/client"),
@@ -31,8 +32,9 @@ function MochiFigure(props: Record<string, unknown>) {
         loadMochi(),
       ]);
       if (cancelled || !host.current) return;
-      root = createRoot(host.current);
-      root.render(React.createElement(Mochi, props));
+      const mounted = createRoot(host.current);
+      root = mounted;
+      mounted.render(React.createElement(Mochi, props));
     })().catch(() => {
       /* the frame still renders; the figure simply stays absent */
     });
@@ -173,10 +175,7 @@ export function MochiCompanion({ className }: MochiCompanionProps) {
     const text = draft.trim();
     if (!text) return;
     const now = Date.now();
-    setMessages((prev) => [
-      ...prev,
-      { id: `you-${now}`, role: "you", text, at: now },
-    ]);
+    setMessages((prev) => [...prev, { id: `you-${now}`, role: "you", text, at: now }]);
     setDraft("");
     // A beat of "thinking" so the reply doesn't snap in unnaturally.
     setTimeout(() => {

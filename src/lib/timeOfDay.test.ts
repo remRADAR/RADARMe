@@ -1,20 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {
-  computeTimeOfDay,
-  daylightForHour,
-  mixHex,
-  phaseForHour,
-  skyGradient,
-} from "./timeOfDay";
+import { computeTimeOfDay, daylightForHour, mixHex, phaseForHour, skyGradient } from "./timeOfDay";
 
 test("phaseForHour covers the full day without gaps", () => {
   const phases = new Set<string>();
   for (let h = 0; h < 24; h++) phases.add(phaseForHour(h));
-  assert.deepEqual(
-    [...phases].sort(),
-    ["afternoon", "dawn", "dusk", "midday", "morning", "night"],
-  );
+  assert.deepEqual([...phases].sort(), ["afternoon", "dawn", "dusk", "midday", "morning", "night"]);
 });
 
 test("daylight is 0 at midnight and 1 at midday", () => {

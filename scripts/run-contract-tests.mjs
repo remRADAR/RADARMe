@@ -51,7 +51,10 @@ const outDir = await mkdtemp(join(tmpdir(), "radarme-contract-"));
 
 try {
   for (const suite of suites) {
-    const name = relative(SRC, suite).split(sep).join("-").replace(/\.test\.ts$/, "");
+    const name = relative(SRC, suite)
+      .split(sep)
+      .join("-")
+      .replace(/\.test\.ts$/, "");
     const outFile = join(outDir, `${name}.mjs`);
 
     await build({

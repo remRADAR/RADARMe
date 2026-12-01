@@ -78,7 +78,8 @@ export function computeTimeOfDay(date: Date = new Date()): TimeOfDay {
   const dawnPeak = Math.exp(-Math.pow((hour - 6.6) / 1.5, 2));
   const duskPeak = Math.exp(-Math.pow((hour - 17.8) / 1.8, 2));
   const middayBase = daylight * 0.45;
-  const birdActivity = clamp01(middayBase + dawnPeak * 0.9 + duskPeak * 0.75) * (daylight > 0.05 ? 1 : 0);
+  const birdActivity =
+    clamp01(middayBase + dawnPeak * 0.9 + duskPeak * 0.75) * (daylight > 0.05 ? 1 : 0);
 
   // City lights: strongest at night, a warm glow at dusk.
   const cityLightIntensity = clamp01(1 - daylight * 1.15) * 0.9 + smoothstep(17, 20, hour) * 0.1;
@@ -108,7 +109,12 @@ export function computeTimeOfDay(date: Date = new Date()): TimeOfDay {
 }
 
 /** Sky gradient stops for the exterior backdrop at a given time of day. */
-export function skyGradient(tod: TimeOfDay): { top: string; mid: string; horizon: string; ground: string } {
+export function skyGradient(tod: TimeOfDay): {
+  top: string;
+  mid: string;
+  horizon: string;
+  ground: string;
+} {
   const d = tod.daylight;
   const w = tod.warmth;
 
@@ -148,9 +154,5 @@ export function mixHex(a: string, b: string, t: number): string {
 
 function parseHex(hex: string): [number, number, number] {
   const h = hex.replace("#", "");
-  return [
-    parseInt(h.slice(0, 2), 16),
-    parseInt(h.slice(2, 4), 16),
-    parseInt(h.slice(4, 6), 16),
-  ];
+  return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
 }

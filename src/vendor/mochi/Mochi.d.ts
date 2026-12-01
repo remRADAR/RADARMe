@@ -55,3 +55,11 @@ export interface MochiProps {
 
 declare const Mochi: ComponentType<MochiProps>;
 export default Mochi;
+
+/**
+ * Runtime loader for the figure. The module is fetched from its CDN URL in the
+ * browser, so the resolved value is typed loosely on purpose: we only ever hand
+ * it to `createElement`.
+ */
+export declare const MOCHI_URL: string;
+export declare function loadMochi(): Promise<ComponentType<Record<string, unknown>>>;
