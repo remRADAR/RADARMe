@@ -170,9 +170,15 @@ jobs:
       # every deploy; without it the server fails closed to a per-deploy
       # random secret and no session survives a new deployment.
       - name: Sync session secret
-        if: steps.gate.outputs.configured == 'true' && secrets.RADARME_SESSION_SECRET != ''
+        if: steps.gate.outputs.configured == 'true'
         working-directory: dist/server
         run: |
+          # The `secrets` context is not available in a step-level `if`,
+          # so the presence check happens here in the shell instead.
+          if [ -z "$RADARME_SESSION_SECRET" ]; then
+            echo "::notice::RADARME_SESSION_SECRET is not set; skipping secret sync. Sessions will not survive deploys."
+            exit 0
+          fi
           printf '%s' "$RADARME_SESSION_SECRET" | npx wrangler secret put RADARME_SESSION_SECRET
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
