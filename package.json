@@ -14,7 +14,8 @@
     "format": "prettier --write .",
     "test:contract": "node scripts/run-contract-tests.mjs",
     "typecheck": "tsc --noEmit",
-    "verify": "npm run typecheck && npm run lint && npm run test:contract && npm run build"
+    "verify": "npm run typecheck && npm run lint && npm run test:contract && npm run build",
+    "prebuild": "node scripts/derive-icons.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.2.2",
