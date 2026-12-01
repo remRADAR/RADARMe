@@ -1398,7 +1398,18 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
         window.removeEventListener("keydown", onKeyDown);
         window.removeEventListener("resize", onResize);
         for (const d of disposables) d.dispose();
+        /*
+         * Release the GL context, not just the renderer's own objects.
+         * `dispose()` frees three.js resources but leaves the context bound to
+         * the canvas, and the canvas stays in the DOM. Navigating from the
+         * hallway into a room therefore leaked one live context per visit;
+         * browsers cap concurrent contexts, so the tab eventually lost its
+         * context and the renderer process died mid-navigation (e2e saw
+         * "session closed" right after the room URL changed).
+         */
+        renderer.forceContextLoss();
         renderer.dispose();
+        renderer.domElement.remove();
       };
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
