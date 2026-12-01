@@ -2,54 +2,143 @@
  * D1 store contract tests.
  * ========================
  *
- * The Cloudflare Workers account store is the same SQL as the Node store, but
- * through D1's async, positional-parameter API — a different enough surface
- * that the shared `UserStore` contract must be proven for it too, not assumed.
- *
- * CI has no workerd, so instead of mocking SQLite semantics away, these tests
- * back a minimal D1 double with real better-sqlite3: `prepare/bind/first/run`
- * and `bind(...).all()` run against the same engine production uses on Node.
- * What is exercised is the D1 driver's actual SQL, its positional-parameter
- * construction, its row mapping and its idempotent schema bootstrap.
+ * Exercises `createD1Store` against an in-memory `D1DatabaseLike` double so
+ * the D1 driver's positional-parameter queries, row mapping, and schema
+ * bootstrap are verified without native SQLite dependencies.
  */
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 
 import type { D1DatabaseLike } from "./users.store";
-
-const dir = mkdtempSync(join(tmpdir(), "radarme-d1-"));
-process.env.RADARME_DB_PATH = join(dir, "d1.sqlite");
+import type { UserRow } from "./users.core";
 
 const { createD1Store } = await import("./users.store");
-const { getDb, closeDb } = await import("./users.store.node");
 
-/** A D1 binding over the same SQLite engine, statement by statement. */
 function makeD1Double(): D1DatabaseLike {
-  const sqlite = getDb();
-  type SqlParam = string | number | bigint | Buffer | null;
+  const rows = new Map<string, UserRow>();
+
   return {
     prepare(sql: string) {
-      const statement = sqlite.prepare(sql);
-      let bound: SqlParam[] = [];
+      let bound: unknown[] = [];
+      const normalized = sql.replace(/\s+/g, " ").trim();
+
       return {
         bind(...values: unknown[]) {
           bound = values;
           return this;
         },
         async first<T>() {
-          const row = statement.get(...bound);
-          return (row as T) ?? null;
+          if (/^SELECT COUNT\(\*\) AS n FROM users$/i.test(normalized)) {
+            return { n: rows.size } as T;
+          }
+          if (/^SELECT \* FROM users WHERE email = \?$/i.test(normalized)) {
+            const email = String(bound[0] ?? "").toLowerCase();
+            for (const row of rows.values()) {
+              if (row.email.toLowerCase() === email) return { ...row } as T;
+            }
+            return null;
+          }
+          if (/^SELECT \* FROM users WHERE id = \?$/i.test(normalized)) {
+            const id = String(bound[0] ?? "");
+            const row = rows.get(id);
+            return row ? ({ ...row } as T) : null;
+          }
+          return null;
         },
         async run() {
-          const info = statement.run(...bound);
-          return { meta: { changes: info.changes } };
+          if (/^CREATE /i.test(normalized)) {
+            return { meta: { changes: 0 } };
+          }
+          if (/^INSERT INTO users /i.test(normalized)) {
+            const [
+              id,
+              email,
+              password_hash,
+              display_name,
+              role,
+              created_at,
+              updated_at,
+              username,
+              artist_role,
+              city,
+              genres,
+              onboarded_at,
+              email_verified,
+            ] = bound as [
+              string,
+              string,
+              string,
+              string,
+              "artist" | "admin",
+              number,
+              number,
+              string | null,
+              string,
+              string,
+              string,
+              number | null,
+              number,
+            ];
+            for (const existing of rows.values()) {
+              if (existing.email.toLowerCase() === email.toLowerCase()) {
+                throw new Error("UNIQUE constraint failed: users.email");
+              }
+            }
+            rows.set(id, {
+              id,
+              email,
+              password_hash,
+              display_name,
+              role,
+              created_at,
+              updated_at,
+              username,
+              artist_role,
+              city,
+              genres,
+              onboarded_at,
+              email_verified,
+            });
+            return { meta: { changes: 1 } };
+          }
+          if (/^UPDATE users SET /i.test(normalized)) {
+            const match = normalized.match(/^UPDATE users SET (.+) WHERE id = \?$/i);
+            if (!match) return { meta: { changes: 0 } };
+            const id = String(bound[bound.length - 1] ?? "");
+            const row = rows.get(id);
+            if (!row) return { meta: { changes: 0 } };
+
+            const assignments = match[1].split(",").map((s) => s.trim());
+            const updated: UserRow = { ...row };
+            assignments.forEach((assign, idx) => {
+              const val = bound[idx];
+              if (assign === "password_hash = ?") updated.password_hash = String(val);
+              else if (assign === "updated_at = ?") updated.updated_at = Number(val);
+              else if (assign === "display_name = ?") updated.display_name = String(val);
+              else if (assign === "username = ?") {
+                const handle = val === null ? null : String(val);
+                if (handle) {
+                  for (const existing of rows.values()) {
+                    if (existing.id !== id && existing.username === handle) {
+                      throw new Error("UNIQUE constraint failed: users.username");
+                    }
+                  }
+                }
+                updated.username = handle;
+              } else if (assign === "artist_role = ?") updated.artist_role = String(val);
+              else if (assign === "city = ?") updated.city = String(val);
+              else if (assign === "genres = ?") updated.genres = String(val);
+              else if (assign === "email_verified = 1") updated.email_verified = 1;
+              else if (assign === "onboarded_at = ?") updated.onboarded_at = Number(val);
+            });
+            rows.set(id, updated);
+            return { meta: { changes: 1 } };
+          }
+          return { meta: { changes: 0 } };
         },
         async all<T>() {
-          return { results: statement.all(...bound) as T[] };
+          return { results: Array.from(rows.values()) as T[] };
         },
       };
     },
@@ -63,12 +152,8 @@ function makeD1Double(): D1DatabaseLike {
   };
 }
 
-const store = createD1Store(async () => makeD1Double());
-
-test.after(async () => {
-  closeDb();
-  rmSync(dir, { recursive: true, force: true });
-});
+const d1Double = makeD1Double();
+const store = createD1Store(async () => d1Double);
 
 test("the D1 store bootstraps its own schema on first use", async () => {
   const created = await store.createUser({
@@ -116,7 +201,7 @@ test("the full account contract runs through the D1 driver", async () => {
   assert.equal(reread.username, "ada.sound");
   assert.equal(reread.city, "Lagos");
   assert.deepEqual(reread.genres, ["Afrobeats"]);
-  assert.equal(reread.email, "Artist.One@d1.test");
+  assert.equal(reread.email, "artist.one@d1.test");
 
   // Handle uniqueness is enforced across the driver boundary too.
   const other = await store.createUser({

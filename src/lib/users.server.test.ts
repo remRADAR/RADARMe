@@ -326,8 +326,8 @@ test("a corrupt genre value degrades to an empty list instead of throwing", asyn
   if (!created.ok) return;
 
   // Simulate a hand-edited or truncated row.
-  const { getDb } = await import("./users.store.node");
-  getDb().prepare("UPDATE users SET genres = ? WHERE id = ?").run("{not json", created.user.id);
+  const { corruptUserGenresForTest } = await import("./users.store.node");
+  corruptUserGenresForTest(created.user.id, "{not json");
 
   const reread = await findUserById(created.user.id);
   assert.ok(reread);

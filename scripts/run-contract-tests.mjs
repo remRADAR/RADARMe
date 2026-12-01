@@ -79,10 +79,6 @@ try {
       // Resolve the "@" alias used across the codebase.
       alias: { "@": SRC },
       define: NODE_DEV_DEFINES,
-      // better-sqlite3 is a native addon: esbuild cannot bundle the .node
-      // binary, so leave it as a runtime require. The suite imports it through
-      // users.store.node.ts, which is why this is needed here.
-      external: ["better-sqlite3"],
       logLevel: "warning",
     });
 

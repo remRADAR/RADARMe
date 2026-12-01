@@ -86,8 +86,6 @@ try {
     alias: { "@": join(process.cwd(), "src") },
     // The CLI runs on Node, so keep the dev-only Node store branch.
     define: { "import.meta.env.DEV": "true" },
-    // `server-only` throws when imported outside a server bundle; stub it.
-    external: ["better-sqlite3"],
     logLevel: "warning",
   });
 

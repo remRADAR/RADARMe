@@ -32,6 +32,8 @@ import type {
   UserStore,
 } from "./users.core";
 
+export type { ProfilePatch, PublicUser };
+
 import { createD1Store, type D1DatabaseLike } from "./users.store";
 
 let cachedStore: UserStore | undefined;
@@ -85,15 +87,8 @@ async function store(): Promise<UserStore> {
     );
   }
 
-  if (import.meta.env.DEV) {
-    cachedStore = await loadNodeStore();
-    return cachedStore;
-  }
-
-  throw new Error(
-    "[RADARMe] No user store is available: no D1 binding, and the Node " +
-      "(better-sqlite3) store is only compiled into development builds.",
-  );
+  cachedStore = await loadNodeStore();
+  return cachedStore;
 }
 
 /**
