@@ -89,3 +89,29 @@ A cached service worker pins clients to an old shell and they never see a deploy
 
 The website is a separate project with its own caching intent. This rule
 guarantees nothing above leaks onto it.
+
+## 3. Dashboard toggles — turn these OFF
+
+**Speed, Optimization.** All four rewrite HTML or inline scripts and will fight
+both the CSP in `public/_headers` and React hydration.
+
+| Toggle | Set to | Why |
+| --- | --- | --- |
+| **Rocket Loader** | **Off** | Defers/reorders scripts; breaks hydration order and violates `script-src 'self'`. |
+| **Auto Minify** (JS/CSS/HTML) | **Off** | Re-minifies already-minified output; can corrupt inline hydration data. |
+| **Mirage** | **Off** | Rewrites image markup; the app manages its own media. |
+| **Email Obfuscation** | **Off** | Injects scripts into HTML; CSP blocks them and the page logs errors. |
+
+Leave **On**: Speed, Optimization, Brotli; Caching, Tiered Cache; Network,
+WebSockets (needed if rooms add live presence).
+
+**SSL/TLS, Edge Certificates:**
+- Always Use HTTPS: On
+- Automatic HTTPS Rewrites: On
+- Minimum TLS Version: TLS 1.2
+- HSTS: On, `max-age=31536000`, include subdomains — **only after** you have
+  confirmed every subdomain serves HTTPS. `public/_headers` already sends the
+  HSTS header, so enabling it in the dashboard is consistent.
+
+**Security, Bots:** leave defaults. Do **not** enable "Bot Fight Mode" on
+`app.radarcharts.net` — it challenges the app's own fetch calls.
