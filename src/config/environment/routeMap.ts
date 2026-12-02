@@ -138,6 +138,31 @@ export const ENVIRONMENT_ROUTES: RouteEntry[] = [
 /* ------------------------------------------------------------------ */
 
 export const APPLICATION_ROUTES: RouteEntry[] = [
+  // Auth shell — `/auth` is a layout route; its index child redirects to sign-in
+  // so the URL is never a blank page.
+  {
+    path: "/auth",
+    label: "Account Access",
+    roomId: "hallway",
+    exists: true,
+    status: "foundation",
+    access: "public",
+    environment: false,
+    responsibility: "Auth layout shell. Its index redirects to /auth/login.",
+  },
+
+  // Network shell — `/network` is the editorial ecosystem's landing surface.
+  {
+    path: "/network",
+    label: "RADARNetwork",
+    roomId: "radarroom",
+    exists: true,
+    status: "foundation",
+    access: "public",
+    environment: false,
+    responsibility: "Editorial media ecosystem landing: magazine, spotlights, playlists, RADAR TV.",
+  },
+
   // Hub
   {
     path: "/hub/distribution",
@@ -353,6 +378,16 @@ export const APPLICATION_ROUTES: RouteEntry[] = [
     access: "public",
     environment: false,
     responsibility: "Network search.",
+  },
+  {
+    path: "/reader",
+    label: "The Reading Room",
+    roomId: "radarroom",
+    exists: true,
+    status: "foundation",
+    access: "public",
+    environment: false,
+    responsibility: "Reader hall and reader store: the archive, read and taken away.",
   },
 
   // MotherLand
