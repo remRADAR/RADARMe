@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as SplatRouteImport } from './routes/$'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as DistributionRouteImport } from './routes/distribution'
 import { Route as HubRouteImport } from './routes/hub'
@@ -22,10 +23,12 @@ import { Route as NotificationsRouteImport } from './routes/notifications'
 import { Route as OnboardingRouteImport } from './routes/onboarding'
 import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as RadarmusicRouteImport } from './routes/radarmusic'
+import { Route as ReaderRouteImport } from './routes/reader'
 import { Route as SearchRouteImport } from './routes/search'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as WelcomeRouteImport } from './routes/welcome'
+import { Route as AuthIndexRouteImport } from './routes/auth.index'
 import { Route as AuthForgotRouteImport } from './routes/auth.forgot'
 import { Route as AuthLoginRouteImport } from './routes/auth.login'
 import { Route as AuthRegisterRouteImport } from './routes/auth.register'
@@ -78,6 +81,11 @@ import { Route as OnboardingProfileRouteImport } from './routes/onboarding.profi
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SplatRoute = SplatRouteImport.update({
+  id: '/$',
+  path: '/$',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthRoute = AuthRouteImport.update({
@@ -140,6 +148,11 @@ const RadarmusicRoute = RadarmusicRouteImport.update({
   path: '/radarmusic',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ReaderRoute = ReaderRouteImport.update({
+  id: '/reader',
+  path: '/reader',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SearchRoute = SearchRouteImport.update({
   id: '/search',
   path: '/search',
@@ -159,6 +172,11 @@ const WelcomeRoute = WelcomeRouteImport.update({
   id: '/welcome',
   path: '/welcome',
   getParentRoute: () => rootRouteImport,
+} as any)
+const AuthIndexRoute = AuthIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AuthRoute,
 } as any)
 const AuthForgotRoute = AuthForgotRouteImport.update({
   id: '/forgot',
@@ -405,6 +423,7 @@ const OnboardingProfileRoute = OnboardingProfileRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/$': typeof SplatRoute
   '/auth': typeof AuthRouteWithChildren
   '/distribution': typeof DistributionRoute
   '/hub': typeof HubRouteWithChildren
@@ -417,6 +436,7 @@ export interface FileRoutesByFullPath {
   '/onboarding': typeof OnboardingRouteWithChildren
   '/profile': typeof ProfileRoute
   '/radarmusic': typeof RadarmusicRoute
+  '/reader': typeof ReaderRoute
   '/search': typeof SearchRoute
   '/settings': typeof SettingsRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
@@ -465,6 +485,7 @@ export interface FileRoutesByFullPath {
   '/network/videos': typeof NetworkVideosRoute
   '/onboarding/artist': typeof OnboardingArtistRoute
   '/onboarding/profile': typeof OnboardingProfileRoute
+  '/auth/': typeof AuthIndexRoute
   '/hub/': typeof HubIndexRoute
   '/intelligence/': typeof IntelligenceIndexRoute
   '/motherland/': typeof MotherlandIndexRoute
@@ -472,7 +493,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/auth': typeof AuthRouteWithChildren
+  '/$': typeof SplatRoute
   '/distribution': typeof DistributionRoute
   '/market': typeof MarketRoute
   '/media': typeof MediaRoute
@@ -480,6 +501,7 @@ export interface FileRoutesByTo {
   '/onboarding': typeof OnboardingRouteWithChildren
   '/profile': typeof ProfileRoute
   '/radarmusic': typeof RadarmusicRoute
+  '/reader': typeof ReaderRoute
   '/search': typeof SearchRoute
   '/settings': typeof SettingsRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
@@ -528,6 +550,7 @@ export interface FileRoutesByTo {
   '/network/videos': typeof NetworkVideosRoute
   '/onboarding/artist': typeof OnboardingArtistRoute
   '/onboarding/profile': typeof OnboardingProfileRoute
+  '/auth': typeof AuthIndexRoute
   '/hub': typeof HubIndexRoute
   '/intelligence': typeof IntelligenceIndexRoute
   '/motherland': typeof MotherlandIndexRoute
@@ -536,6 +559,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/$': typeof SplatRoute
   '/auth': typeof AuthRouteWithChildren
   '/distribution': typeof DistributionRoute
   '/hub': typeof HubRouteWithChildren
@@ -548,6 +572,7 @@ export interface FileRoutesById {
   '/onboarding': typeof OnboardingRouteWithChildren
   '/profile': typeof ProfileRoute
   '/radarmusic': typeof RadarmusicRoute
+  '/reader': typeof ReaderRoute
   '/search': typeof SearchRoute
   '/settings': typeof SettingsRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
@@ -596,6 +621,7 @@ export interface FileRoutesById {
   '/network/videos': typeof NetworkVideosRoute
   '/onboarding/artist': typeof OnboardingArtistRoute
   '/onboarding/profile': typeof OnboardingProfileRoute
+  '/auth/': typeof AuthIndexRoute
   '/hub/': typeof HubIndexRoute
   '/intelligence/': typeof IntelligenceIndexRoute
   '/motherland/': typeof MotherlandIndexRoute
@@ -605,6 +631,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/$'
     | '/auth'
     | '/distribution'
     | '/hub'
@@ -617,6 +644,7 @@ export interface FileRouteTypes {
     | '/onboarding'
     | '/profile'
     | '/radarmusic'
+    | '/reader'
     | '/search'
     | '/settings'
     | '/sitemap.xml'
@@ -665,6 +693,7 @@ export interface FileRouteTypes {
     | '/network/videos'
     | '/onboarding/artist'
     | '/onboarding/profile'
+    | '/auth/'
     | '/hub/'
     | '/intelligence/'
     | '/motherland/'
@@ -672,7 +701,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
-    | '/auth'
+    | '/$'
     | '/distribution'
     | '/market'
     | '/media'
@@ -680,6 +709,7 @@ export interface FileRouteTypes {
     | '/onboarding'
     | '/profile'
     | '/radarmusic'
+    | '/reader'
     | '/search'
     | '/settings'
     | '/sitemap.xml'
@@ -728,6 +758,7 @@ export interface FileRouteTypes {
     | '/network/videos'
     | '/onboarding/artist'
     | '/onboarding/profile'
+    | '/auth'
     | '/hub'
     | '/intelligence'
     | '/motherland'
@@ -735,6 +766,7 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/$'
     | '/auth'
     | '/distribution'
     | '/hub'
@@ -747,6 +779,7 @@ export interface FileRouteTypes {
     | '/onboarding'
     | '/profile'
     | '/radarmusic'
+    | '/reader'
     | '/search'
     | '/settings'
     | '/sitemap.xml'
@@ -795,6 +828,7 @@ export interface FileRouteTypes {
     | '/network/videos'
     | '/onboarding/artist'
     | '/onboarding/profile'
+    | '/auth/'
     | '/hub/'
     | '/intelligence/'
     | '/motherland/'
@@ -803,6 +837,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  SplatRoute: typeof SplatRoute
   AuthRoute: typeof AuthRouteWithChildren
   DistributionRoute: typeof DistributionRoute
   HubRoute: typeof HubRouteWithChildren
@@ -815,6 +850,7 @@ export interface RootRouteChildren {
   OnboardingRoute: typeof OnboardingRouteWithChildren
   ProfileRoute: typeof ProfileRoute
   RadarmusicRoute: typeof RadarmusicRoute
+  ReaderRoute: typeof ReaderRoute
   SearchRoute: typeof SearchRoute
   SettingsRoute: typeof SettingsRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
@@ -828,6 +864,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/$': {
+      id: '/$'
+      path: '/$'
+      fullPath: '/$'
+      preLoaderRoute: typeof SplatRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/auth': {
@@ -914,6 +957,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RadarmusicRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/reader': {
+      id: '/reader'
+      path: '/reader'
+      fullPath: '/reader'
+      preLoaderRoute: typeof ReaderRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/search': {
       id: '/search'
       path: '/search'
@@ -941,6 +991,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/welcome'
       preLoaderRoute: typeof WelcomeRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/auth/': {
+      id: '/auth/'
+      path: '/'
+      fullPath: '/auth/'
+      preLoaderRoute: typeof AuthIndexRouteImport
+      parentRoute: typeof AuthRoute
     }
     '/auth/forgot': {
       id: '/auth/forgot'
@@ -1286,6 +1343,7 @@ interface AuthRouteChildren {
   AuthLoginRoute: typeof AuthLoginRoute
   AuthRegisterRoute: typeof AuthRegisterRoute
   AuthVerifyRoute: typeof AuthVerifyRoute
+  AuthIndexRoute: typeof AuthIndexRoute
 }
 
 const AuthRouteChildren: AuthRouteChildren = {
@@ -1293,6 +1351,7 @@ const AuthRouteChildren: AuthRouteChildren = {
   AuthLoginRoute: AuthLoginRoute,
   AuthRegisterRoute: AuthRegisterRoute,
   AuthVerifyRoute: AuthVerifyRoute,
+  AuthIndexRoute: AuthIndexRoute,
 }
 
 const AuthRouteWithChildren = AuthRoute._addFileChildren(AuthRouteChildren)
@@ -1434,6 +1493,7 @@ const OnboardingRouteWithChildren = OnboardingRoute._addFileChildren(
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  SplatRoute: SplatRoute,
   AuthRoute: AuthRouteWithChildren,
   DistributionRoute: DistributionRoute,
   HubRoute: HubRouteWithChildren,
@@ -1446,6 +1506,7 @@ const rootRouteChildren: RootRouteChildren = {
   OnboardingRoute: OnboardingRouteWithChildren,
   ProfileRoute: ProfileRoute,
   RadarmusicRoute: RadarmusicRoute,
+  ReaderRoute: ReaderRoute,
   SearchRoute: SearchRoute,
   SettingsRoute: SettingsRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,

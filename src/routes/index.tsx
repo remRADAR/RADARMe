@@ -16,7 +16,7 @@ import {
   type StudioHallwayHandle,
 } from "@/components/hallway/StudioHallway3D";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
-import { useStudioFrame } from "@/components/layout/StudioFrameContext";
+import { useStudioFrame } from "@/components/layout/studioFrame";
 import {
   sceneAnchors,
   buildHallwayScene,
@@ -541,11 +541,7 @@ function StudioHallwayPage() {
           role="status"
           aria-live="polite"
           className={`studio-hallway-transition ${
-            enteringDoor.isExit
-              ? "is-exit"
-              : enteringDoor.route === "/radarmusic"
-                ? "is-beam"
-                : ""
+            enteringDoor.isExit ? "is-exit" : enteringDoor.route === "/radarmusic" ? "is-beam" : ""
           }`}
         >
           <div className="space-y-2">
