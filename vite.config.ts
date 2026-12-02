@@ -10,7 +10,7 @@ export default defineConfig(({ command }) => ({
     tailwindcss(),
     tanstackStart({ server: { entry: "server" } }),
     nitro({
-      preset: "node-server",
+      preset: "cloudflare-module",
       output: { dir: "dist", serverDir: "dist/server", publicDir: "dist/client" },
     }),
     react(),

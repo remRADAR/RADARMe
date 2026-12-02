@@ -68,7 +68,30 @@ jobs:
           test -d dist/client/assets
           test -s dist/server/wrangler.json
           node -e 'const fs = require("fs"); const n = JSON.parse(fs.readFileSync("dist/nitro.json", "utf8")); if (!String(n.preset || "").startsWith("cloudflare")) { console.error("unexpected preset: " + n.preset); process.exit(1); }'
-          node -e 'const fs = require("fs"); const w = JSON.parse(fs.readFileSync("dist/server/wrangler.json", "utf8")); if (!w.main) { console.error("generated wrangler config has no main"); process.exit(1); } if (!w.assets || !w.assets.directory) { console.error("generated wrangler config has no assets directory"); process.exit(1); } if (!Array.isArray(w.d1_databases) || w.d1_databases[0]?.binding !== "DB") { console.error("generated wrangler config has no DB D1 binding"); process.exit(1); }'
+          node -e 'const fs = require("fs"); const w = JSON.parse(fs.readFileSync("dist/server/wrangler.json", "utf8")); if (!w.main) { console.error("generated wrangler config has no main"); process.exit(1); } if (!w.assets || !w.assets.directory) { console.error("generated wrangler config has no assets directory"); process.exit(1); } if (!Array.isArray(w.d1_databases) || w.d1_databases[0]?.binding !== "DB") { console.error("generated wrangler config has no DB D1 binding"); process.exit(1); } const r = (w.routes || []).find((x) => x.pattern === "app.radarcharts.net"); if (!r || r.custom_domain !== true) { console.error("generated wrangler config does not bind app.radarcharts.net as a custom domain"); process.exit(1); } if (w.workers_dev !== false) { console.error("workers_dev must be false so the app is only served on app.radarcharts.net"); process.exit(1); }'
+
+      # Isolation guard. radarcharts.net is a SEPARATE project (RADARSite) with
+      # its own Worker. This app must only ever own app.radarcharts.net, so a
+      # route that claims the apex, a wildcard, or another host fails the build
+      # instead of silently taking traffic away from the website.
+      - name: Verify Worker isolation from radarcharts.net
+        run: |
+          node -e '
+            const fs = require("fs");
+            const w = JSON.parse(fs.readFileSync("dist/server/wrangler.json", "utf8"));
+            const fail = (m) => { console.error("ISOLATION: " + m); process.exit(1); };
+            if (w.name !== "radarme") fail("worker name must be radarme, got " + w.name);
+            const patterns = (w.routes || []).map((r) => r.pattern);
+            if (patterns.length !== 1) fail("expected exactly one route, got " + JSON.stringify(patterns));
+            if (patterns[0] !== "app.radarcharts.net") fail("only app.radarcharts.net may be bound, got " + patterns[0]);
+            for (const p of patterns) {
+              if (p === "radarcharts.net" || p === "www.radarcharts.net") fail("route claims the website apex: " + p);
+              if (p.includes("*")) fail("wildcard route would capture the website: " + p);
+            }
+            const d1 = (w.d1_databases || []).map((d) => d.database_name);
+            if (d1.some((n) => !String(n).startsWith("radarme"))) fail("D1 database must be radarme-scoped, got " + JSON.stringify(d1));
+            console.log("ISOLATION PASS: radarme -> app.radarcharts.net only, D1 " + JSON.stringify(d1));
+          '
 
       - name: Run end-to-end tests
         run: npm run test:e2e
@@ -157,10 +180,9 @@ jobs:
           # (real main/assets paths and the D1 id resolve-d1 just wrote),
           # not the root wrangler.json, which is only Nitro's merge source.
           npx wrangler deploy 2>&1 | tee deploy.log
-          url="$(grep -oE 'https://[a-zA-Z0-9.-]+\.workers\.dev[^ ]*' deploy.log | head -n1 | tr -d ',' || true)"
-          if [ -n "$url" ]; then
-            echo "url=$url" >> "$GITHUB_OUTPUT"
-          fi
+          # workers_dev is disabled: the Worker is only reachable on its
+          # custom domain, so that is what we smoke test.
+          echo "url=https://app.radarcharts.net" >> "$GITHUB_OUTPUT"
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -191,9 +213,9 @@ jobs:
           url="${{ steps.deploy.outputs.url }}"
           code="000"
           for i in 1 2 3 4 5; do
-            code="$(curl -s -o /dev/null -w '%{http_code}' "$url")"
+            code="$(curl -s -o /tmp/smoke.html -w '%{http_code}' "$url")"
             echo "GET $url -> $code"
-            if [ "$code" = "200" ]; then exit 0; fi
+            if [ "$code" = "200" ] && grep -qi "<html" /tmp/smoke.html; then exit 0; fi
             sleep 10
           done
           echo "::error::Smoke check failed: $url returned $code"

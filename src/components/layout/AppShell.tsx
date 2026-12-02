@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { Suspense, lazy, useCallback, useEffect, useState, type ReactNode } from "react";
 import { Link, useRouter, useRouterState } from "@tanstack/react-router";
 import {
   Compass,
@@ -17,7 +17,12 @@ import {
 } from "lucide-react";
 import { MochiCompanion } from "@/components/mochi/MochiCompanion";
 import { StudioFloorplanMap } from "@/components/hallway/StudioFloorplanMap";
-import { WingPassage3D } from "@/components/hallway/WingPassage3D";
+// three.js is ~600 KB of the bundle. The wing passage is only mounted when a
+// doorway is opened, so it is split out of the entry chunk: every route that
+// never opens a wing no longer downloads the 3D engine before first paint.
+const WingPassage3D = lazy(() =>
+  import("@/components/hallway/WingPassage3D").then((m) => ({ default: m.WingPassage3D })),
+);
 import { StudioFrameProvider, useStudioFrame } from "@/components/layout/StudioFrameContext";
 import { type StudioDoorway } from "@/config/hallwayRegistry";
 import { studioAudio, type StudioAudioSnapshot } from "@/lib/studioAudio";
@@ -340,11 +345,13 @@ function StudioAppFrame({ children }: { children: ReactNode }) {
 
       {/* Twin-Door Branch Passageway — enclosed GL corridor with two doors */}
       {activeWing && !mapOpen && (
-        <WingPassage3D
-          wing={activeWing}
-          onEnterRoute={handleEnterRouteFromWing}
-          onClose={() => setActiveWing(null)}
-        />
+        <Suspense fallback={null}>
+          <WingPassage3D
+            wing={activeWing}
+            onEnterRoute={handleEnterRouteFromWing}
+            onClose={() => setActiveWing(null)}
+          />
+        </Suspense>
       )}
 
       {/* Architectural Studio Floorplan Map */}
