@@ -1,40 +1,15 @@
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { StudioDoorway } from "@/config/hallwayRegistry";
 import type { MatrixScreenAnchor } from "@/components/hallway/StudioHallway3D";
+import { StudioFrameContext, type HallwayFocusRequest } from "@/components/layout/studioFrame";
 
-export interface HallwayFocusRequest {
-  doorwayId: string;
-  nonce: number;
-}
-
-interface StudioFrameContextValue {
-  menuOpen: boolean;
-  setMenuOpen: (v: boolean | ((prev: boolean) => boolean)) => void;
-  mapOpen: boolean;
-  setMapOpen: (v: boolean | ((prev: boolean) => boolean)) => void;
-  matrixActive: boolean;
-  setMatrixActive: (v: boolean | ((prev: boolean) => boolean)) => void;
-  activeWing: StudioDoorway | null;
-  setActiveWing: (wing: StudioDoorway | null) => void;
-  matrixScreenPos: MatrixScreenAnchor | null;
-  setMatrixScreenPos: (pos: MatrixScreenAnchor | null) => void;
-  currentAngle: number;
-  setCurrentAngle: (angle: number) => void;
-  pendingFocus: HallwayFocusRequest | null;
-  requestWalkToDoorway: (doorwayId: string) => void;
-  registerWalkHandler: (handler: ((doorwayId: string) => void) | null) => void;
-}
-
-const StudioFrameContext = createContext<StudioFrameContextValue | null>(null);
-
+/**
+ * The studio frame provider.
+ *
+ * The context object, its value type and `useStudioFrame` live in
+ * `@/components/layout/studioFrame` so this module exports a component and
+ * nothing else — that is what keeps React Fast Refresh working here.
+ */
 export function StudioFrameProvider({ children }: { children: ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [mapOpen, setMapOpen] = useState(false);
@@ -90,10 +65,4 @@ export function StudioFrameProvider({ children }: { children: ReactNode }) {
       {children}
     </StudioFrameContext.Provider>
   );
-}
-
-export function useStudioFrame() {
-  const ctx = useContext(StudioFrameContext);
-  if (!ctx) throw new Error("useStudioFrame must be used within StudioFrameProvider");
-  return ctx;
 }
