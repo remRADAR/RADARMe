@@ -27,6 +27,7 @@ export type CustomizableRoomKey =
   | "hub"
   | "motherland"
   | "media"
+  | "reader"
   | "network"
   | "intelligence"
   | "distribution";
@@ -107,6 +108,7 @@ export const ROOM_DEFAULT_LOADOUTS: Record<CustomizableRoomKey, RoomElementId[]>
   hub: ["service-catalogue", "orders-wallet", "announcements"],
   motherland: ["motherland-pulse", "spotlight", "announcements"],
   media: ["announcements", "magazine", "radar-tv", "ticker-marquee"],
+  reader: ["magazine", "spotlight", "announcements"],
   network: ["spotlight", "playlists", "announcements"],
   intelligence: ["signal-stage", "service-catalogue", "announcements"],
   distribution: ["service-catalogue", "signal-stage", "orders-wallet"],

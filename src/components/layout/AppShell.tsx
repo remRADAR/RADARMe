@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, lazy, Suspense, type ReactNode } from "react";
 import { Link, useRouter, useRouterState } from "@tanstack/react-router";
 import {
   Compass,
@@ -18,7 +18,14 @@ import {
 import { MochiCompanion } from "@/components/mochi/MochiCompanion";
 import { RadarPreloader } from "@/components/preloader/RadarPreloader";
 import { StudioFloorplanMap } from "@/components/hallway/StudioFloorplanMap";
-import { WingPassage3D } from "@/components/hallway/WingPassage3D";
+/*
+ * The twin-door passageway is three.js, and it only exists while a wing is
+ * open. Importing it statically put the whole of three.js in the entry chunk
+ * (1.1 MB) for every visitor, including the ones who never open a wing.
+ */
+const WingPassage3D = lazy(() =>
+  import("@/components/hallway/WingPassage3D").then((m) => ({ default: m.WingPassage3D })),
+);
 import { StudioFrameProvider, useStudioFrame } from "@/components/layout/StudioFrameContext";
 import { type StudioDoorway } from "@/config/hallwayRegistry";
 import { studioAudio, type StudioAudioSnapshot } from "@/lib/studioAudio";
@@ -60,8 +67,25 @@ function StudioAppFrame({ children }: { children: ReactNode }) {
   const previousPath = useRef(pathname);
 
   const isHallwayHome = pathname === "/";
-  const isFullBleedRoute =
-    isHallwayHome || pathname === "/radarmusic" || pathname === "/media" || pathname === "/market";
+  /*
+   * Full-bleed routes own the viewport.
+   *
+   * A room is a place, not a page in a scroll container: the RoomShell supplies
+   * its own sheet and its own scroll viewport, and it must be able to sit
+   * *under* the frame's fixed controls at a known offset. Wrapping a room in
+   * `studio-room-scroll` would nest two scroll containers and put the HUD band
+   * back on top of the room's content.
+   */
+  const FULL_BLEED_ROUTES = [
+    "/",
+    "/radarmusic",
+    "/media",
+    "/market",
+    "/reader",
+    "/hub",
+    "/motherland",
+  ];
+  const isFullBleedRoute = FULL_BLEED_ROUTES.includes(pathname);
   const isDaylight = theme === "light";
 
   useEffect(() => {
@@ -368,11 +392,13 @@ function StudioAppFrame({ children }: { children: ReactNode }) {
 
       {/* Twin-Door Branch Passageway — enclosed GL corridor with two doors */}
       {activeWing && !mapOpen && (
-        <WingPassage3D
-          wing={activeWing}
-          onEnterRoute={handleEnterRouteFromWing}
-          onClose={() => setActiveWing(null)}
-        />
+        <Suspense fallback={null}>
+          <WingPassage3D
+            wing={activeWing}
+            onEnterRoute={handleEnterRouteFromWing}
+            onClose={() => setActiveWing(null)}
+          />
+        </Suspense>
       )}
 
       {/* Architectural Studio Floorplan Map */}

@@ -4,6 +4,7 @@
 @import "./styles/mochi.css";
 @import "./styles/preloader.css";
 @import "./styles/rooms.css";
+@import "./styles/room-page.css";
 @import "./styles/motherland.css";
 @custom-variant dark (&:is(.dark *));
 

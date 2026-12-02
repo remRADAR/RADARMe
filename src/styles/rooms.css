@@ -239,53 +239,26 @@
 }
 
 /* ---------------------------------------------------------------- */
-/* Reader room                                                       */
+/* Reader room (inside the RoomPage sheet)                           */
 /* ---------------------------------------------------------------- */
 
-.reader-room {
-  position: absolute;
-  inset: 0;
-  z-index: 5;
-  overflow: hidden;
-  opacity: 0;
-  transform: translateY(10px);
-  transition:
-    opacity 520ms cubic-bezier(0.22, 1, 0.36, 1),
-    transform 520ms cubic-bezier(0.22, 1, 0.36, 1);
-  pointer-events: none;
-  /* Same bottom HUD band as the room sheets — see .room-dom-space. */
-  --room-hud-band: calc(max(18px, env(safe-area-inset-bottom)) + 66px);
-  background:
-    radial-gradient(ellipse at 50% 0%, rgba(255, 255, 255, 0.05), transparent 60%), #08080a;
-}
+/*
+ * The reader room is a room whose content IS the space, so it renders through
+ * RoomPage's `page` variant. These rules are the room's interior only — the
+ * shell already supplies the viewport, the scroll and the HUD band.
+ *
+ * Colours come from the --studio-* tokens rather than hard-coded white, so the
+ * room is legible in both themes. The previous build hard-coded
+ * rgba(255,255,255,…) throughout, which was white-on-white on the light sheet.
+ */
 
-.reader-room.is-mounted {
-  opacity: 1;
-  transform: translateY(0);
-  pointer-events: auto;
-}
-
-.reader-room__scroll {
-  position: absolute;
-  inset: 0 0 var(--room-hud-band) 0;
-  height: auto;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  -webkit-overflow-scrolling: touch;
-  padding: calc(env(safe-area-inset-top) + 84px) 0 48px;
-}
-
-.reader-room__inner {
-  width: 100%;
-  max-width: 64rem;
-  margin: 0 auto;
-  padding: 0 clamp(16px, 4vw, 40px);
+.reader-hall {
   display: flex;
   flex-direction: column;
   gap: clamp(22px, 3.4vw, 38px);
 }
 
-.reader-room__eyebrow {
+.reader-hall__eyebrow {
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -293,43 +266,43 @@
   font-size: 10px;
   letter-spacing: 0.26em;
   text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.62);
+  color: var(--studio-muted);
 }
 
-.reader-room__title {
+.reader-hall__title {
   margin-top: 10px;
   font-family: var(--font-hallway-display, "Oswald", sans-serif);
   font-size: clamp(2.1rem, 6.4vw, 3.6rem);
   line-height: 0.98;
   text-transform: uppercase;
-  color: #fff;
+  color: var(--studio-ink);
 }
 
-.reader-room__lede {
+.reader-hall__lede {
   margin-top: 12px;
   max-width: 40rem;
   font-family: var(--font-hallway-serif, "Newsreader", Georgia, serif);
   font-size: clamp(0.95rem, 2vw, 1.12rem);
   line-height: 1.6;
-  color: rgba(255, 255, 255, 0.76);
+  color: var(--studio-muted);
 }
 
-.reader-room__shelves {
+.reader-hall__shelves {
   display: grid;
   gap: 10px;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
 }
 
-.reader-room__shelf {
+.reader-hall__shelf {
   position: relative;
   display: flex;
   flex-direction: column;
   gap: 5px;
   padding: 18px 16px 15px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  border: 1px solid var(--studio-border);
   border-radius: 4px;
-  background: rgba(255, 255, 255, 0.03);
-  color: #fff;
+  background: var(--studio-panel);
+  color: var(--studio-ink);
   text-decoration: none;
   transition:
     border-color 200ms ease,
@@ -337,49 +310,47 @@
     transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.reader-room__shelf:hover,
-.reader-room__shelf:focus-visible {
-  border-color: rgba(255, 255, 255, 0.55);
-  background: rgba(255, 255, 255, 0.06);
+.reader-hall__shelf:hover,
+.reader-hall__shelf:focus-visible {
+  border-color: var(--studio-accent-text);
+  background: var(--studio-panel-strong);
   transform: translateY(-2px);
 }
 
-.reader-room__shelf-index {
+.reader-hall__shelf:focus-visible {
+  outline: 2px solid var(--studio-accent-text);
+  outline-offset: 2px;
+}
+
+.reader-hall__shelf-index {
   font-family: var(--font-hallway-mono, "DM Mono", monospace);
   font-size: 9.5px;
   letter-spacing: 0.2em;
-  /*
-   * Raised from 0.4.
-   *
-   * At 0.4 the shelf number sat at ~3.8:1 on the dark shelf — under the 4.5:1
-   * floor for text this small, and the visual check called it out. 0.58 puts
-   * it comfortably over the floor while keeping it quieter than the title.
-   */
-  color: rgba(255, 255, 255, 0.58);
+  color: var(--studio-muted);
 }
 
-.reader-room__shelf-kind {
+.reader-hall__shelf-kind {
   font-family: var(--font-hallway-mono, "DM Mono", monospace);
   font-size: 9px;
   letter-spacing: 0.22em;
   text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.68);
+  color: var(--studio-accent-text);
 }
 
-.reader-room__shelf-title {
+.reader-hall__shelf-title {
   font-family: var(--font-hallway-display, "Oswald", sans-serif);
   font-size: 1.15rem;
   text-transform: uppercase;
   letter-spacing: 0.01em;
 }
 
-.reader-room__shelf-detail {
+.reader-hall__shelf-detail {
   font-size: 0.78rem;
   line-height: 1.5;
-  color: rgba(255, 255, 255, 0.68);
+  color: var(--studio-muted);
 }
 
-.reader-room__shelf-cta {
+.reader-hall__shelf-cta {
   margin-top: 6px;
   display: inline-flex;
   align-items: center;
@@ -388,17 +359,17 @@
   font-size: 9.5px;
   letter-spacing: 0.18em;
   text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.88);
+  color: var(--studio-ink);
 }
 
-.reader-room__desk {
-  border: 1px solid rgba(255, 255, 255, 0.14);
+.reader-hall__desk {
+  border: 1px solid var(--studio-border);
   border-radius: 6px;
   padding: clamp(18px, 3vw, 26px);
-  background: rgba(255, 255, 255, 0.025);
+  background: var(--studio-panel);
 }
 
-.reader-room__desk-head {
+.reader-hall__desk-head {
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -406,35 +377,35 @@
   font-size: 9.5px;
   letter-spacing: 0.24em;
   text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.62);
+  color: var(--studio-muted);
 }
 
-.reader-room__desk-copy {
+.reader-hall__desk-copy {
   margin-top: 12px;
   max-width: 42rem;
   font-family: var(--font-hallway-serif, "Newsreader", Georgia, serif);
   font-size: 0.98rem;
   line-height: 1.65;
-  color: rgba(255, 255, 255, 0.8);
+  color: var(--studio-ink);
 }
 
-.reader-room__desk-actions {
+.reader-hall__desk-actions {
   margin-top: 18px;
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
 }
 
-.reader-room__desk-btn {
+.reader-hall__desk-btn {
   display: inline-flex;
   align-items: center;
   gap: 7px;
   min-height: 40px;
   padding: 0 16px;
   border-radius: 999px;
-  border: 1px solid #fff;
-  background: #fff;
-  color: #000;
+  border: 1px solid var(--studio-accent-text);
+  background: var(--studio-accent-text);
+  color: var(--studio-accent-ink);
   font-family: var(--font-hallway-mono, "DM Mono", monospace);
   font-size: 10px;
   letter-spacing: 0.16em;
@@ -443,21 +414,51 @@
   transition: opacity 180ms ease;
 }
 
-.reader-room__desk-btn.is-ghost {
+.reader-hall__desk-btn.is-ghost {
   background: transparent;
-  color: #fff;
-  border-color: rgba(255, 255, 255, 0.35);
+  color: var(--studio-ink);
+  border-color: var(--studio-border);
 }
 
-.reader-room__desk-btn:hover {
+.reader-hall__desk-btn:hover {
   opacity: 0.82;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .room-dom-space,
-  .reader-room,
+  .room-action-bar__btn,
   .room-dom-space__dest,
-  .reader-room__shelf {
+  .reader-hall__shelf {
     transition: none !important;
   }
+}
+
+/* ---------------------------------------------------------------- */
+/* Accent text inside the room sheets                               */
+/* ---------------------------------------------------------------- */
+
+/*
+ * The room sheets are dark in BOTH themes (see .room-page__sheet), but
+ * `--gold-text` is a dark ink (oklch 0.24) in both themes because it is used
+ * on the light-theme pages (hub, auth, intelligence) where a light accent
+ * would vanish. The comment on that token says the room sheets scope their own
+ * accent — this is that scope, and it was missing.
+ *
+ * Without it, every `text-gold` inside a room (the dock's element labels, the
+ * "Open Hub →" links, the wallet/orders/coins card headers) painted near-black
+ * on a near-black sheet: the low-contrast text the visual check flagged.
+ */
+/*
+ * `:root` is included so this beats the `:root .text-gold` rule in styles.css.
+ * Both are (0,2,0) without it, and styles.css is imported after this file, so
+ * the tie went to the dark ink and the fix did nothing.
+ */
+:root .room-page .text-gold,
+:root .room-page .text-gold\/80 {
+  color: var(--studio-accent-text);
+}
+
+/* The dock's own muted labels sit on the same dark sheet. */
+:root .room-page .text-muted-foreground {
+  color: var(--studio-muted);
 }

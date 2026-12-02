@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { ArrowUpRight, BookOpen, Compass, Radio, Sparkles } from "lucide-react";
 import { RoomCustomizerDock } from "@/components/rooms/RoomCustomizerDock";
+import { RoomPage } from "@/components/rooms/RoomPage";
 import { ROOMS } from "@/config/environment/rooms";
 import type { RoomId } from "@/config/environment/types";
 import type { CustomizableRoomKey } from "@/lib/roomBuilder";
@@ -204,89 +205,81 @@ export const READER_SHELVES: ReaderShelf[] = [
 ];
 
 export function ReaderRoomSpace() {
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => {
-    const raf = requestAnimationFrame(() => setMounted(true));
-    return () => cancelAnimationFrame(raf);
-  }, []);
-
   return (
-    <div className={`reader-room${mounted ? " is-mounted" : ""}`} data-testid="reader-room-space">
-      <div className="reader-room__scroll">
-        <div className="reader-room__inner">
-          <header className="reader-room__head">
-            <p className="reader-room__eyebrow">
-              <BookOpen size={12} aria-hidden />
-              Reader Hall · Reader Store
-            </p>
-            <h1 className="reader-room__title">The Reading Room</h1>
-            <p className="reader-room__lede">
-              The hall where the archive is read, and the store where it is taken away. Pull a title
-              from the shelf, or sit at the desk and read the current issue.
-            </p>
-          </header>
+    <RoomPage roomId="reader" roomKey="reader" hideHeader hideActions variant="page">
+      <div className="reader-hall">
+        <header className="reader-hall__head">
+          <p className="reader-hall__eyebrow">
+            <BookOpen size={12} aria-hidden />
+            Reader Hall · Reader Store
+          </p>
+          <h1 className="reader-hall__title">The Reading Room</h1>
+          <p className="reader-hall__lede">
+            The hall where the archive is read, and the store where it is taken away. Pull a title
+            from the shelf, or sit at the desk and read the current issue.
+          </p>
+        </header>
 
-          {/* The shelves */}
-          <section className="reader-room__shelves" aria-label="Reader shelves">
-            {READER_SHELVES.map((shelf, index) => {
-              const inner = (
-                <>
-                  <span className="reader-room__shelf-index">
-                    {String(index + 1).padStart(2, "0")}
-                  </span>
-                  <span className="reader-room__shelf-kind">{shelf.kind}</span>
-                  <span className="reader-room__shelf-title">{shelf.title}</span>
-                  <span className="reader-room__shelf-detail">{shelf.detail}</span>
-                  <span className="reader-room__shelf-cta">
-                    {shelf.href ? "Read" : "Open"}
-                    <ArrowUpRight size={12} aria-hidden />
-                  </span>
-                </>
-              );
-              return shelf.href ? (
-                <a
-                  key={shelf.id}
-                  href={shelf.href}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="reader-room__shelf"
-                >
-                  {inner}
-                </a>
-              ) : (
-                <Link
-                  key={shelf.id}
-                  to={shelf.to ?? "/network/magazine"}
-                  className="reader-room__shelf"
-                >
-                  {inner}
-                </Link>
-              );
-            })}
-          </section>
+        {/* The shelves — the room's furniture, and its real destinations. */}
+        <section className="reader-hall__shelves" aria-label="Reader shelves">
+          {READER_SHELVES.map((shelf, index) => {
+            const inner = (
+              <>
+                <span className="reader-hall__shelf-index">
+                  {String(index + 1).padStart(2, "0")}
+                </span>
+                <span className="reader-hall__shelf-kind">{shelf.kind}</span>
+                <span className="reader-hall__shelf-title">{shelf.title}</span>
+                <span className="reader-hall__shelf-detail">{shelf.detail}</span>
+                <span className="reader-hall__shelf-cta">
+                  {shelf.href ? "Read" : "Open"}
+                  <ArrowUpRight size={12} aria-hidden />
+                </span>
+              </>
+            );
+            return shelf.href ? (
+              <a
+                key={shelf.id}
+                href={shelf.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="reader-hall__shelf"
+              >
+                {inner}
+              </a>
+            ) : (
+              <Link
+                key={shelf.id}
+                to={shelf.to ?? "/network/magazine"}
+                className="reader-hall__shelf"
+              >
+                {inner}
+              </Link>
+            );
+          })}
+        </section>
 
-          {/* The reading desk */}
-          <section className="reader-room__desk" aria-label="Reading desk">
-            <div className="reader-room__desk-head">
-              <Radio size={14} aria-hidden />
-              <span>On the desk</span>
-            </div>
-            <p className="reader-room__desk-copy">
-              The current issue is open. The reader hall keeps the long reads; the reader store
-              keeps the collected editions. Both are the same room, entered from the same door.
-            </p>
-            <div className="reader-room__desk-actions">
-              <Link to="/network/magazine" className="reader-room__desk-btn">
-                Read the current issue
-                <ArrowUpRight size={13} aria-hidden />
-              </Link>
-              <Link to="/network/articles" className="reader-room__desk-btn is-ghost">
-                Browse the archive
-              </Link>
-            </div>
-          </section>
-        </div>
+        {/* The reading desk */}
+        <section className="reader-hall__desk" aria-label="Reading desk">
+          <div className="reader-hall__desk-head">
+            <Radio size={14} aria-hidden />
+            <span>On the desk</span>
+          </div>
+          <p className="reader-hall__desk-copy">
+            The current issue is open. The reader hall keeps the long reads; the reader store keeps
+            the collected editions. Both are the same room, entered from the same door.
+          </p>
+          <div className="reader-hall__desk-actions">
+            <Link to="/network/magazine" className="reader-hall__desk-btn">
+              Read the current issue
+              <ArrowUpRight size={13} aria-hidden />
+            </Link>
+            <Link to="/network/articles" className="reader-hall__desk-btn is-ghost">
+              Browse the archive
+            </Link>
+          </div>
+        </section>
       </div>
-    </div>
+    </RoomPage>
   );
 }
