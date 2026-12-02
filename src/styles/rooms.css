@@ -24,6 +24,17 @@
     transform 520ms cubic-bezier(0.22, 1, 0.36, 1);
   pointer-events: none;
   /*
+   * The bottom HUD band.
+   *
+   * The frame's bottom controls (the floating emblem and the HALLWAY | MAP
+   * switch) are fixed to the viewport, so a full-height sheet would scroll its
+   * content underneath them — which is exactly what the visual check caught:
+   * the switch sat on top of the store's last card and its "Quarterly roadmap"
+   * hint. The sheet's scroll viewport now ends above this band, so the frame's
+   * controls can never cover the room's content, at any scroll position.
+   */
+  --room-hud-band: calc(max(18px, env(safe-area-inset-bottom)) + 66px);
+  /*
    * The room's interior sheet.
    *
    * The 3D stage is the room's body and stays mounted behind this layer, but
@@ -46,12 +57,17 @@
 }
 
 .room-dom-space__scroll {
-  height: 100%;
+  position: absolute;
+  inset: 0 0 var(--room-hud-band) 0;
+  height: auto;
   overflow-y: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
-  /* Clear the floating emblem and the HALLWAY | MAP switch at the base. */
-  padding: calc(env(safe-area-inset-top) + 84px) 0 calc(env(safe-area-inset-bottom) + 176px);
+  /*
+   * Top clears the frame's top bar; the base needs only breathing room now,
+   * because the viewport itself already stops above the bottom HUD band.
+   */
+  padding: calc(env(safe-area-inset-top) + 84px) 0 48px;
 }
 
 .room-dom-space__inner {
@@ -127,13 +143,26 @@
   padding: 16px 16px 14px;
   border: 1px solid var(--studio-border);
   border-radius: 16px;
-  background: color-mix(in oklab, var(--studio-panel) 88%, transparent);
+  /*
+   * The card surface is pinned per theme instead of mixed from --studio-panel.
+   *
+   * color-mix() on a custom property is resolved once and then cached, so the
+   * card kept the FIRST theme's surface after a theme switch — a dark card on
+   * the light sheet, which is what made the store's card text read as
+   * low-contrast. Explicit per-theme values are deterministic and always match
+   * the sheet behind them.
+   */
+  background: rgba(255, 255, 255, 0.72);
   color: var(--studio-ink);
   text-decoration: none;
   transition:
     border-color 200ms ease,
     transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
     background-color 200ms ease;
+}
+
+.dark .room-dom-space__dest {
+  background: rgba(255, 255, 255, 0.05);
 }
 
 .room-dom-space__dest:not(.is-static):hover,
@@ -224,6 +253,8 @@
     opacity 520ms cubic-bezier(0.22, 1, 0.36, 1),
     transform 520ms cubic-bezier(0.22, 1, 0.36, 1);
   pointer-events: none;
+  /* Same bottom HUD band as the room sheets — see .room-dom-space. */
+  --room-hud-band: calc(max(18px, env(safe-area-inset-bottom)) + 66px);
   background:
     radial-gradient(ellipse at 50% 0%, rgba(255, 255, 255, 0.05), transparent 60%), #08080a;
 }
@@ -235,12 +266,13 @@
 }
 
 .reader-room__scroll {
-  height: 100%;
+  position: absolute;
+  inset: 0 0 var(--room-hud-band) 0;
+  height: auto;
   overflow-y: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
-  /* Clear the floating emblem and the HALLWAY | MAP switch at the base. */
-  padding: calc(env(safe-area-inset-top) + 84px) 0 calc(env(safe-area-inset-bottom) + 150px);
+  padding: calc(env(safe-area-inset-top) + 84px) 0 48px;
 }
 
 .reader-room__inner {
@@ -261,7 +293,7 @@
   font-size: 10px;
   letter-spacing: 0.26em;
   text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.5);
+  color: rgba(255, 255, 255, 0.62);
 }
 
 .reader-room__title {
@@ -279,7 +311,7 @@
   font-family: var(--font-hallway-serif, "Newsreader", Georgia, serif);
   font-size: clamp(0.95rem, 2vw, 1.12rem);
   line-height: 1.6;
-  color: rgba(255, 255, 255, 0.66);
+  color: rgba(255, 255, 255, 0.76);
 }
 
 .reader-room__shelves {
@@ -316,7 +348,14 @@
   font-family: var(--font-hallway-mono, "DM Mono", monospace);
   font-size: 9.5px;
   letter-spacing: 0.2em;
-  color: rgba(255, 255, 255, 0.4);
+  /*
+   * Raised from 0.4.
+   *
+   * At 0.4 the shelf number sat at ~3.8:1 on the dark shelf — under the 4.5:1
+   * floor for text this small, and the visual check called it out. 0.58 puts
+   * it comfortably over the floor while keeping it quieter than the title.
+   */
+  color: rgba(255, 255, 255, 0.58);
 }
 
 .reader-room__shelf-kind {
@@ -324,7 +363,7 @@
   font-size: 9px;
   letter-spacing: 0.22em;
   text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.55);
+  color: rgba(255, 255, 255, 0.68);
 }
 
 .reader-room__shelf-title {
@@ -337,7 +376,7 @@
 .reader-room__shelf-detail {
   font-size: 0.78rem;
   line-height: 1.5;
-  color: rgba(255, 255, 255, 0.55);
+  color: rgba(255, 255, 255, 0.68);
 }
 
 .reader-room__shelf-cta {
@@ -349,7 +388,7 @@
   font-size: 9.5px;
   letter-spacing: 0.18em;
   text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.8);
+  color: rgba(255, 255, 255, 0.88);
 }
 
 .reader-room__desk {
@@ -367,7 +406,7 @@
   font-size: 9.5px;
   letter-spacing: 0.24em;
   text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.5);
+  color: rgba(255, 255, 255, 0.62);
 }
 
 .reader-room__desk-copy {
@@ -376,7 +415,7 @@
   font-family: var(--font-hallway-serif, "Newsreader", Georgia, serif);
   font-size: 0.98rem;
   line-height: 1.65;
-  color: rgba(255, 255, 255, 0.72);
+  color: rgba(255, 255, 255, 0.8);
 }
 
 .reader-room__desk-actions {

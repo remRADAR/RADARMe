@@ -382,7 +382,10 @@ function RoomElementRenderer({ id }: { id: RoomElementId }) {
               <Briefcase size={16} className="text-gold" aria-hidden />
               <h3 className="font-display text-base font-semibold">Creator Service Catalogue</h3>
             </div>
-            <Link to="/hub" className="text-xs text-gold hover:underline">
+            <Link
+              to="/hub"
+              className="text-xs font-semibold text-foreground underline decoration-foreground/40 underline-offset-4 transition-colors hover:decoration-foreground"
+            >
               Open Hub →
             </Link>
           </div>

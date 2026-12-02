@@ -415,7 +415,15 @@ function RegistryRoomGL({ room }: { room: EnvironmentRoom }) {
       if (dest && hs.interaction === "select" && dest.status !== "pending") {
         artifact.userData.hsIndex = index;
         plinth.userData.hsIndex = index;
-        exhibits[exhibits.length - 1].pickables.push(artifact, plinth);
+        /*
+         * Push into THIS exhibit, not the previous one.
+         *
+         * The old code indexed exhibits[exhibits.length - 1] before the push
+         * below, so the first standing exhibit with a selectable destination
+         * read .pickables off undefined and threw — which blanked the whole
+         * RADARStore stage. The local exhibit is the right target.
+         */
+        exhibit.pickables.push(artifact, plinth);
         pickables.push(artifact, plinth);
       }
       hoverables.push(artifact, plinth);

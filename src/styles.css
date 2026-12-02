@@ -145,7 +145,16 @@
   --secondary-foreground: oklch(0.985 0 0);
 
   --muted: oklch(0.2 0 0);
-  --muted-foreground: oklch(0.68 0 0);
+  /*
+   * Raised from 0.68 for legibility.
+   *
+   * The room sheets (RADARStore, the RADARRoom) paint their secondary copy in
+   * this token over a near-black surface. At 0.68 the small 11px hints sat at
+   * roughly 4.4:1 — under the 4.5:1 floor for body text, and visibly washed
+   * out on the store's cards. 0.78 clears the floor with room to spare while
+   * still reading as secondary against the 0.985 foreground.
+   */
+  --muted-foreground: oklch(0.78 0 0);
 
   --accent: oklch(0.985 0 0);
   --accent-foreground: oklch(0.13 0 0);
@@ -153,7 +162,15 @@
   --gold: oklch(0.985 0 0);
   --gold-soft: oklch(0.9 0 0);
   --gold-foreground: oklch(0.13 0 0);
-  --gold-text: oklch(0.985 0 0);
+  /*
+   * Left at 0.24 on purpose.
+   *
+   * text-gold is used across the light-theme pages (hub, auth, intelligence)
+   * on white surfaces, where a light accent would vanish. The room sheets are
+   * dark in both themes, so their accent text is scoped in rooms.css instead
+   * of being changed globally here.
+   */
+  --gold-text: oklch(0.24 0 0);
 
   --destructive: oklch(0.64 0.22 25);
   --destructive-foreground: oklch(0.985 0 0);
@@ -216,7 +233,8 @@
   --secondary-foreground: oklch(0.16 0 0);
 
   --muted: oklch(0.95 0 0);
-  --muted-foreground: oklch(0.44 0 0);
+  /* Mirrors the dark-theme lift: 0.44 was too light on the near-white sheet. */
+  --muted-foreground: oklch(0.38 0 0);
 
   --accent: oklch(0.985 0 0);
   --accent-foreground: oklch(0.14 0 0);
@@ -467,6 +485,22 @@
 }
 
 @utility text-gold {
+  color: var(--gold-text);
+}
+
+/*
+ * text-gold must resolve to the accent INK, not the accent fill.
+ *
+ * @theme's --color-gold also generates a .text-gold utility, and that
+ * generated rule wins over the @utility above — so text-gold was painting
+ * --gold (white in BOTH themes) instead of --gold-text. On the light-theme
+ * room sheets that made the accent labels white-on-white, which is exactly
+ * the low-contrast text the visual check caught on the RADARStore ("Open Hub
+ * →" on the white catalogue card). This rule restores the intended token with
+ * enough specificity to beat the generated utility, in both themes.
+ */
+:root .text-gold,
+.light .text-gold {
   color: var(--gold-text);
 }
 
@@ -1467,8 +1501,18 @@ body {
   border: 1px solid var(--studio-border);
   border-radius: 999px;
   padding: 4px;
-  background: var(--studio-panel);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+  /*
+   * The switch is the last thing in the bottom-right column, so it is the
+   * element that ends up sitting on the room sheet's content. Lift it clear
+   * of the sheet's own bottom padding and give it a solid, opaque backing so
+   * whatever it does overlap stays legible instead of showing through.
+   */
+  position: relative;
+  z-index: 2;
+  background: var(--studio-panel-strong);
+  backdrop-filter: blur(10px) saturate(140%);
+  -webkit-backdrop-filter: blur(10px) saturate(140%);
 }
 
 .studio-hallway-mode-btn {
