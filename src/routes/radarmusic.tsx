@@ -15,6 +15,14 @@ export const Route = createFileRoute("/radarmusic")({
   component: RADARMusicEntry,
 });
 
+/**
+ * Room 02 — RADARMusic.
+ *
+ * The universe IS the room: the Parallel Universe is the extension of the app,
+ * not a separate page, and it carries no DOM furniture over the sky. The room
+ * DOM for RADARMusic is the universe itself, so this route mounts the stage
+ * alone — deliberately.
+ */
 function RADARMusicEntry() {
   return <RadarMusicUniverseStage />;
 }

@@ -16,6 +16,7 @@ import {
   type StudioHallwayHandle,
 } from "@/components/hallway/StudioHallway3D";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
+import { RadarPreloader } from "@/components/preloader/RadarPreloader";
 import { useStudioFrame } from "@/components/layout/StudioFrameContext";
 import {
   sceneAnchors,
@@ -88,6 +89,7 @@ function StudioHallwayPage() {
   const [pillPos, setPillPos] = useState<{ x: number; y: number } | null>(null);
   const [activeFrame, setActiveFrame] = useState<SceneFrame | null>(null);
   const [enteringDoor, setEnteringDoor] = useState<SceneDoor | null>(null);
+  const [roomPreloading, setRoomPreloading] = useState<SceneDoor | null>(null);
   const [lookingBack, setLookingBack] = useState(false);
   const [tod, setTod] = useState<TimeOfDay | null>(null);
 
@@ -161,19 +163,44 @@ function StudioHallwayPage() {
       // The exit door is a closing door: it swings shut behind the visitor and
       // can be reopened to come back. The transition overlay carries that beat.
       setEnteringDoor(doorway);
-      const isBeamEntry = doorway.route === "/radarmusic";
-      const delay = reducedMotion ? 0 : doorway.isExit ? 900 : isBeamEntry ? 1000 : 620;
-      window.setTimeout(() => {
-        if (doorway.isExit) {
+
+      if (doorway.isExit) {
+        const delay = reducedMotion ? 0 : 900;
+        window.setTimeout(() => {
           const external = doorway.subRooms.find((s) => s.externalUrl)?.externalUrl;
           if (external) {
             window.open(external, "_blank", "noopener,noreferrer");
           }
           setEnteringDoor(null);
-          return;
-        }
-        if (doorway.route) void navigate({ to: doorway.route });
-      }, delay);
+        }, delay);
+        return;
+      }
+
+      if (!doorway.route) {
+        setEnteringDoor(null);
+        return;
+      }
+
+      /*
+       * THE DOOR THRESHOLD
+       * ------------------
+       * The old flow navigated while the hallway was still on screen, so the
+       * corridor flashed back into view for a frame before the room mounted.
+       * Now the door swing is covered by the room preloader: it fades in over
+       * the corridor, the route swaps underneath it, and it lifts away once the
+       * room has painted. Same beat as RADARHub → hallway, just in reverse.
+       */
+      const coverDelay = reducedMotion ? 0 : 260;
+      window.setTimeout(() => {
+        setRoomPreloading(doorway);
+        // Let the preloader paint one frame before the route swaps.
+        window.setTimeout(
+          () => {
+            void navigate({ to: doorway.route as string });
+          },
+          reducedMotion ? 0 : 90,
+        );
+      }, coverDelay);
     },
     [currentAngle, navigate, reducedMotion, setActiveWing, setMapOpen, setMenuOpen],
   );
@@ -194,7 +221,11 @@ function StudioHallwayPage() {
   }, []);
 
   const isOverlayOpen =
-    mapOpen || activeWing !== null || activeFrame !== null || enteringDoor !== null;
+    mapOpen ||
+    activeWing !== null ||
+    activeFrame !== null ||
+    enteringDoor !== null ||
+    roomPreloading !== null;
   const isDaylight = theme === "light";
 
   const focusedDoorway = focusedAnchor?.kind === "door" ? focusedAnchor : null;
@@ -261,6 +292,22 @@ function StudioHallwayPage() {
       {/* Load transition veil */}
       {!veilGone && (
         <div aria-hidden="true" className={`studio-hallway-veil ${ready ? "is-gone" : ""}`} />
+      )}
+
+      {/*
+        Door threshold preloader — covers the corridor while the room route
+        mounts, so the hallway never flashes back into view mid-transition.
+      */}
+      {roomPreloading && (
+        <RadarPreloader
+          variant="room"
+          label={roomPreloading.title}
+          holdMs={reducedMotion ? 120 : 620}
+          onComplete={() => {
+            setRoomPreloading(null);
+            setEnteringDoor(null);
+          }}
+        />
       )}
 
       <div className="studio-hallway-hud">
@@ -541,11 +588,7 @@ function StudioHallwayPage() {
           role="status"
           aria-live="polite"
           className={`studio-hallway-transition ${
-            enteringDoor.isExit
-              ? "is-exit"
-              : enteringDoor.route === "/radarmusic"
-                ? "is-beam"
-                : ""
+            enteringDoor.isExit ? "is-exit" : enteringDoor.route === "/radarmusic" ? "is-beam" : ""
           }`}
         >
           <div className="space-y-2">

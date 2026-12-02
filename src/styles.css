@@ -2,6 +2,9 @@
 @source "../src";
 @import "tw-animate-css";
 @import "./styles/mochi.css";
+@import "./styles/preloader.css";
+@import "./styles/rooms.css";
+@import "./styles/motherland.css";
 @custom-variant dark (&:is(.dark *));
 
 @font-face {
@@ -1145,12 +1148,26 @@ body {
 }
 
 @media (max-width: 639px) {
-  .studio-hallway-audio-title {
-    display: none;
-  }
   .studio-hallway-audio-btn {
     padding: 0 10px;
   }
+}
+
+/*
+ * Hallway playlist player host.
+ * The YouTube IFrame API requires a mounted element; this parks it off-screen
+ * at 1px so it never paints, never intercepts a tap, and never shows chrome.
+ */
+.studio-hallway-music-host {
+  position: fixed;
+  left: -9999px;
+  top: -9999px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+  z-index: -1;
 }
 
 .studio-hallway-menu-tray {
@@ -1377,6 +1394,24 @@ body {
 .studio-hallway-floating-logo:hover,
 .studio-hallway-floating-logo:active {
   transform: scale(1.06);
+}
+
+/*
+ * In a room, the floating emblem steps back.
+ *
+ * The hallway is the building's front door, so the mark is large there. Inside
+ * a room the mark is a way home, not the subject — it shrinks and drops its
+ * glow so it never sits on top of the room's own content.
+ */
+[data-route="room"] .studio-hallway-floating-logo {
+  --logo-size: clamp(64px, 7vw, 92px);
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.5));
+  opacity: 0.82;
+}
+
+[data-route="room"] .studio-hallway-floating-logo:hover,
+[data-route="room"] .studio-hallway-floating-logo:focus-visible {
+  opacity: 1;
 }
 
 @keyframes studio-mark-reveal {
@@ -1715,7 +1750,7 @@ body {
       ellipse 38% 62% at 50% 42%,
       rgba(214, 233, 255, 0.95),
       rgba(125, 160, 220, 0.35) 45%,
-      transparent 72%,
+      transparent 72%
     ),
     linear-gradient(180deg, rgba(6, 10, 22, 0.92), rgba(2, 4, 10, 0.97));
   animation: studio-beam-entry 1000ms cubic-bezier(0.3, 0, 0.2, 1) both;
@@ -1733,7 +1768,7 @@ body {
     180deg,
     rgba(240, 248, 255, 0.95),
     rgba(147, 197, 253, 0.5) 55%,
-    transparent,
+    transparent
   );
   filter: blur(18px);
   animation: studio-beam-shaft 1000ms cubic-bezier(0.3, 0, 0.2, 1) both;

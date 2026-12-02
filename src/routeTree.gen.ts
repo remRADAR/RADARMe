@@ -22,6 +22,7 @@ import { Route as NotificationsRouteImport } from './routes/notifications'
 import { Route as OnboardingRouteImport } from './routes/onboarding'
 import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as RadarmusicRouteImport } from './routes/radarmusic'
+import { Route as ReaderRouteImport } from './routes/reader'
 import { Route as SearchRouteImport } from './routes/search'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
@@ -138,6 +139,11 @@ const ProfileRoute = ProfileRouteImport.update({
 const RadarmusicRoute = RadarmusicRouteImport.update({
   id: '/radarmusic',
   path: '/radarmusic',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ReaderRoute = ReaderRouteImport.update({
+  id: '/reader',
+  path: '/reader',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SearchRoute = SearchRouteImport.update({
@@ -417,6 +423,7 @@ export interface FileRoutesByFullPath {
   '/onboarding': typeof OnboardingRouteWithChildren
   '/profile': typeof ProfileRoute
   '/radarmusic': typeof RadarmusicRoute
+  '/reader': typeof ReaderRoute
   '/search': typeof SearchRoute
   '/settings': typeof SettingsRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
@@ -480,6 +487,7 @@ export interface FileRoutesByTo {
   '/onboarding': typeof OnboardingRouteWithChildren
   '/profile': typeof ProfileRoute
   '/radarmusic': typeof RadarmusicRoute
+  '/reader': typeof ReaderRoute
   '/search': typeof SearchRoute
   '/settings': typeof SettingsRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
@@ -548,6 +556,7 @@ export interface FileRoutesById {
   '/onboarding': typeof OnboardingRouteWithChildren
   '/profile': typeof ProfileRoute
   '/radarmusic': typeof RadarmusicRoute
+  '/reader': typeof ReaderRoute
   '/search': typeof SearchRoute
   '/settings': typeof SettingsRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
@@ -617,6 +626,7 @@ export interface FileRouteTypes {
     | '/onboarding'
     | '/profile'
     | '/radarmusic'
+    | '/reader'
     | '/search'
     | '/settings'
     | '/sitemap.xml'
@@ -680,6 +690,7 @@ export interface FileRouteTypes {
     | '/onboarding'
     | '/profile'
     | '/radarmusic'
+    | '/reader'
     | '/search'
     | '/settings'
     | '/sitemap.xml'
@@ -747,6 +758,7 @@ export interface FileRouteTypes {
     | '/onboarding'
     | '/profile'
     | '/radarmusic'
+    | '/reader'
     | '/search'
     | '/settings'
     | '/sitemap.xml'
@@ -815,6 +827,7 @@ export interface RootRouteChildren {
   OnboardingRoute: typeof OnboardingRouteWithChildren
   ProfileRoute: typeof ProfileRoute
   RadarmusicRoute: typeof RadarmusicRoute
+  ReaderRoute: typeof ReaderRoute
   SearchRoute: typeof SearchRoute
   SettingsRoute: typeof SettingsRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
@@ -912,6 +925,13 @@ declare module '@tanstack/react-router' {
       path: '/radarmusic'
       fullPath: '/radarmusic'
       preLoaderRoute: typeof RadarmusicRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/reader': {
+      id: '/reader'
+      path: '/reader'
+      fullPath: '/reader'
+      preLoaderRoute: typeof ReaderRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/search': {
@@ -1446,6 +1466,7 @@ const rootRouteChildren: RootRouteChildren = {
   OnboardingRoute: OnboardingRouteWithChildren,
   ProfileRoute: ProfileRoute,
   RadarmusicRoute: RadarmusicRoute,
+  ReaderRoute: ReaderRoute,
   SearchRoute: SearchRoute,
   SettingsRoute: SettingsRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,

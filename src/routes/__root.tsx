@@ -15,7 +15,7 @@ import { ThemeProvider } from "../lib/theme";
 import { AuthProvider } from "../lib/auth";
 import { registerRadarMeServiceWorker } from "../lib/register-service-worker";
 import { AppShell } from "../components/layout/AppShell";
-import { FramerOpening } from "../components/opening/FramerOpening";
+import { RadarPreloader } from "../components/preloader/RadarPreloader";
 import { ErrorBoundary } from "../components/ErrorBoundary";
 
 function NotFoundComponent() {
@@ -220,7 +220,7 @@ function RootComponent() {
                 <Outlet />
               </div>
             </AppShell>
-            {showOpening && <FramerOpening onComplete={completeOpening} />}
+            {showOpening && <RadarPreloader variant="app" onComplete={completeOpening} />}
           </AuthProvider>
         </ThemeProvider>
       </QueryClientProvider>

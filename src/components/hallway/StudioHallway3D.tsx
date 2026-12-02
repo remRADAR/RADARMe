@@ -21,6 +21,7 @@ import {
   HALLWAY_R_INNER,
   HALLWAY_R_OUTER,
   HALLWAY_WALL_HEIGHT,
+  dampAngle,
   dampValue,
   easeExpoOut,
   fovForViewport,
@@ -30,6 +31,8 @@ import {
   isPortraitPhone,
   poseToPositionAndLookAt,
   stepToAdjacentAngle,
+  shortestAngleDelta,
+  wrapAngle,
   type CameraPose,
 } from "@/lib/hallwayMath";
 import { computeTimeOfDay, type TimeOfDay } from "@/lib/timeOfDay";
@@ -1393,7 +1396,9 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
         stepSlot: (dir) => {
           if (focused) stepBack();
           if (lookingBack) setLookBack(false);
-          targetTh = stepToAdjacentAngle(targetTh, anchorAngles, dir);
+          // The ring is closed: stepping off either end wraps to the far door
+          // instead of running the character out past the registry.
+          targetTh = wrapAngle(stepToAdjacentAngle(currentTh, anchorAngles, dir));
           if (reducedMotion) {
             currentTh = targetTh;
             pose = getWalkPose(currentTh, portrait);
@@ -1471,7 +1476,7 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
             // 50% calibrated drag sensitivity synced 1:1 with screen movement
             const sens = portrait ? 0.0021 : 0.0012;
             const delta = Math.abs(dx) > Math.abs(dy) ? dx : dy;
-            targetTh = startTargetTh + delta * sens;
+            targetTh = wrapAngle(startTargetTh + delta * sens);
             if (reducedMotion) {
               currentTh = targetTh;
               pose = getWalkPose(currentTh, portrait);
@@ -1518,7 +1523,7 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
         const rawDelta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
         const delta = e.deltaMode === 1 ? rawDelta * 33 : rawDelta;
         // 50% scroll cadence synced smoothly with corridor lighting & shadow transition
-        targetTh += delta * 0.00055;
+        targetTh = wrapAngle(targetTh + delta * 0.00055);
         if (reducedMotion) {
           currentTh = targetTh;
           pose = getWalkPose(currentTh, portrait);
@@ -1696,6 +1701,8 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
         } else if (glide.active) {
           const t = Math.min(1, (now - glide.start) / glide.duration);
           pose = interpolateFocusPose(glide.from, glide.to, t);
+          // Focus glides re-wrap: the pose angle must never leave the ring.
+          pose.th = wrapAngle(pose.th);
           currentTh = pose.th;
           targetTh = currentTh;
           if (t < 1) {
@@ -1705,18 +1712,23 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
             if (focused) reportFocusPill(focused);
           }
         } else if (!focused) {
-          // Tight tau (0.14s) keeps motion locked directly to scroll/drag without outrunning lighting
-          const nextTh = dampValue(currentTh, targetTh, dt, 0.14);
+          // Tight tau (0.14s) keeps motion locked directly to scroll/drag without outrunning lighting.
+          // Damped along the SHORTEST arc — crossing the ±π seam must never spin
+          // the character the long way round the hall.
+          const nextTh = dampAngle(currentTh, targetTh, dt, 0.14);
           const targetLook = lookingBack ? 1 : 0;
           const nextLook = dampValue(lookBackAmt, targetLook, dt, 0.16);
-          if (Math.abs(targetTh - nextTh) > 1e-4 || Math.abs(targetLook - nextLook) > 1e-3) {
+          if (
+            Math.abs(shortestAngleDelta(nextTh, targetTh)) > 1e-4 ||
+            Math.abs(targetLook - nextLook) > 1e-3
+          ) {
             needsMore = true;
           } else {
             // Snap cleanly on settle
-            currentTh = targetTh;
+            currentTh = wrapAngle(targetTh);
             lookBackAmt = targetLook;
           }
-          currentTh = needsMore ? nextTh : targetTh;
+          currentTh = needsMore ? nextTh : wrapAngle(targetTh);
           lookBackAmt = needsMore ? nextLook : targetLook;
 
           const walk = getWalkPose(currentTh, portrait);

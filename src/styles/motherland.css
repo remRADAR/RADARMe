@@ -1,0 +1,471 @@
+/**
+ * RADARMe — MotherLand lakeside open space
+ * ========================================
+ *
+ * The MotherLand room is a place, not a page: dusk sky, low sun, ridgeline,
+ * forest canopy, lagoon, reeds. Everything is layered CSS. Only the water
+ * shimmer animates, and it stops under reduced motion.
+ */
+
+.motherland-outside {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  background: #102c32;
+  color: #f4f0e6;
+}
+
+/* ---------------------------------------------------------------- */
+/* Scenery                                                           */
+/* ---------------------------------------------------------------- */
+
+.motherland-lakeside {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.motherland-sky {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 80% 55% at 76% 16%, rgba(247, 223, 173, 0.3), transparent 62%),
+    linear-gradient(180deg, #0d2b34 0%, #1b4a4c 38%, #2c6b6a 62%, #3f8683 78%, #6fa89e 100%);
+}
+
+.motherland-sun {
+  position: absolute;
+  right: 13%;
+  top: 13%;
+  width: clamp(5.5rem, 12vw, 8rem);
+  height: clamp(5.5rem, 12vw, 8rem);
+  border-radius: 999px;
+  background: #f7dfad;
+  opacity: 0.72;
+  filter: blur(2px);
+  box-shadow:
+    0 0 70px 24px rgba(247, 223, 173, 0.28),
+    0 0 180px 70px rgba(247, 223, 173, 0.14);
+}
+
+.motherland-hills {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 35%;
+  height: 30%;
+  background:
+    linear-gradient(165deg, transparent 0 22%, #274f4a 23% 42%, transparent 43%),
+    linear-gradient(200deg, transparent 0 28%, #1f4645 29% 55%, transparent 56%);
+  opacity: 0.9;
+}
+
+.motherland-forest {
+  position: absolute;
+  inset-inline: -5%;
+  bottom: 29%;
+  height: 27%;
+  border-radius: 50% 50% 0 0;
+  background:
+    radial-gradient(ellipse at 12% 70%, #173b3a 0 14%, transparent 15%),
+    radial-gradient(ellipse at 28% 56%, #1b4540 0 17%, transparent 18%),
+    radial-gradient(ellipse at 45% 75%, #123632 0 15%, transparent 16%),
+    radial-gradient(ellipse at 67% 58%, #1d4b42 0 18%, transparent 19%),
+    radial-gradient(ellipse at 89% 74%, #123531 0 17%, transparent 18%);
+}
+
+.motherland-water {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: 46%;
+  background: linear-gradient(180deg, #5a908b 0%, #2c696e 34%, #164953 100%);
+  opacity: 0.95;
+}
+
+.motherland-ripples {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 22%;
+  height: 4rem;
+  background: repeating-linear-gradient(
+    175deg,
+    transparent 0 10px,
+    rgba(232, 220, 177, 0.16) 11px 12px,
+    transparent 13px 22px
+  );
+  opacity: 0.7;
+  animation: motherland-drift 14s ease-in-out infinite alternate;
+}
+
+.motherland-reed {
+  position: absolute;
+  bottom: 0;
+  width: 5rem;
+  border-left: 2px solid rgba(169, 189, 135, 0.5);
+}
+
+.motherland-reed--left {
+  left: 8%;
+  height: 28%;
+  transform: rotate(-7deg);
+}
+
+.motherland-reed--right {
+  right: 11%;
+  height: 24%;
+  border-left-color: rgba(169, 189, 135, 0.4);
+  transform: rotate(9deg);
+}
+
+.motherland-haze {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  height: 46%;
+  background: linear-gradient(180deg, rgba(8, 26, 32, 0.55), transparent);
+}
+
+@keyframes motherland-drift {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-18px, 4px, 0);
+  }
+}
+
+/* ---------------------------------------------------------------- */
+/* Content                                                           */
+/* ---------------------------------------------------------------- */
+
+.motherland-outside__inner {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 1500px;
+  margin: 0 auto;
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: calc(env(safe-area-inset-top) + 18px) clamp(16px, 3vw, 40px)
+    calc(env(safe-area-inset-bottom) + 150px);
+}
+
+.motherland-outside__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.motherland-outside__brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-hallway-mono, "DM Mono", monospace);
+  font-size: 11px;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.72);
+  text-decoration: none;
+  transition: color 180ms ease;
+}
+
+.motherland-outside__brand:hover {
+  color: #fff;
+}
+
+.motherland-outside__bar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.motherland-outside__login {
+  display: none;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(0, 0, 0, 0.1);
+  padding: 8px 16px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.85);
+  text-decoration: none;
+  backdrop-filter: blur(12px);
+  transition: background-color 180ms ease;
+}
+
+.motherland-outside__login:hover {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+.motherland-outside__enter {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 999px;
+  background: #f1d8ae;
+  padding: 9px 17px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #234344;
+  text-decoration: none;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.16);
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.motherland-outside__enter:hover {
+  transform: translateY(-1px);
+}
+
+.motherland-outside__stage {
+  flex: 1;
+  margin-top: clamp(32px, 8vw, 56px);
+  display: grid;
+  gap: clamp(24px, 4vw, 36px);
+  align-content: end;
+}
+
+.motherland-outside__eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-hallway-mono, "DM Mono", monospace);
+  font-size: 10px;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: #e5d4a9;
+}
+
+.motherland-outside__headline {
+  margin-top: 14px;
+  max-width: 34rem;
+  font-family: var(--font-hallway-display, "Oswald", sans-serif);
+  font-size: clamp(3.25rem, 10vw, 8rem);
+  font-weight: 600;
+  line-height: 0.82;
+  letter-spacing: -0.05em;
+  color: #fbf5e8;
+}
+
+.motherland-outside__lede {
+  margin-top: 22px;
+  max-width: 34rem;
+  font-family: var(--font-hallway-serif, "Newsreader", Georgia, serif);
+  font-size: clamp(0.92rem, 2vw, 1.05rem);
+  line-height: 1.65;
+  color: rgba(255, 255, 255, 0.76);
+}
+
+.motherland-outside__perks {
+  margin-top: 26px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.motherland-outside__perk {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(0, 0, 0, 0.1);
+  padding: 9px 13px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.82);
+  text-decoration: none;
+  backdrop-filter: blur(12px);
+  transition:
+    border-color 180ms ease,
+    background-color 180ms ease;
+}
+
+.motherland-outside__perk:hover {
+  border-color: rgba(241, 216, 174, 0.7);
+  background: rgba(255, 255, 255, 0.14);
+}
+
+/* The stream card */
+.motherland-outside__stream {
+  border-radius: 2rem;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(18, 56, 61, 0.68);
+  padding: 12px;
+  box-shadow: 0 24px 60px rgba(7, 28, 32, 0.32);
+  backdrop-filter: blur(18px);
+}
+
+.motherland-outside__stream-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 4px 12px 12px;
+}
+
+.motherland-outside__stream-eyebrow {
+  font-family: var(--font-hallway-mono, "DM Mono", monospace);
+  font-size: 10px;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: #e5d4a9;
+}
+
+.motherland-outside__stream-title {
+  margin-top: 5px;
+  font-size: 14px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.88);
+}
+
+.motherland-outside__live {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 999px;
+  background: rgba(214, 228, 200, 0.15);
+  padding: 5px 10px;
+  font-size: 10px;
+  color: #d6e4c8;
+}
+
+.motherland-outside__live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: #c9e5ad;
+  box-shadow: 0 0 10px #c9e5ad;
+}
+
+.motherland-outside__stream-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.motherland-outside__note {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  gap: 12px;
+  border-radius: 1.35rem;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.07);
+  padding: 8px;
+  text-decoration: none;
+  transition: background-color 180ms ease;
+}
+
+.motherland-outside__note:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.motherland-outside__note-thumb {
+  display: grid;
+  place-items: center;
+  min-height: 6rem;
+  border-radius: 1rem;
+  color: rgba(255, 255, 255, 0.88);
+}
+
+.motherland-outside__note-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 4px 4px 4px 0;
+}
+
+.motherland-outside__note-kind {
+  font-family: var(--font-hallway-mono, "DM Mono", monospace);
+  font-size: 9px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #e5d4a9;
+}
+
+.motherland-outside__note-title {
+  margin-top: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: rgba(255, 255, 255, 0.95);
+}
+
+.motherland-outside__note-meta {
+  margin-top: 8px;
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.motherland-outside__stream-more {
+  margin-top: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 12px;
+  border: 1px solid rgba(241, 216, 174, 0.35);
+  padding: 10px 12px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #f1d8ae;
+  text-decoration: none;
+  transition: background-color 180ms ease;
+}
+
+.motherland-outside__stream-more:hover {
+  background: rgba(241, 216, 174, 0.1);
+}
+
+.motherland-outside__foot {
+  margin-top: clamp(28px, 5vw, 44px);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.15);
+  padding-top: 16px;
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.motherland-outside__foot span,
+.motherland-outside__foot a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.motherland-outside__foot a {
+  color: #f1d8ae;
+  text-decoration: none;
+}
+
+.motherland-outside__foot a:hover {
+  text-decoration: underline;
+}
+
+@media (min-width: 640px) {
+  .motherland-outside__login {
+    display: inline-flex;
+  }
+}
+
+@media (min-width: 1024px) {
+  .motherland-outside__stage {
+    grid-template-columns: minmax(0, 1fr) minmax(360px, 0.62fr);
+    align-items: end;
+  }
+  .motherland-outside__stream {
+    margin-bottom: 2rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .motherland-ripples {
+    animation: none;
+  }
+}

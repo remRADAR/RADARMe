@@ -13,6 +13,7 @@ import {
 import { createLunarUniverseTextures } from "./universeTextures";
 
 const radarmusicRoom = ROOMS.radarmusic;
+void radarmusicRoom;
 
 const _projVec = new THREE.Vector3();
 
@@ -298,8 +299,8 @@ function RadarMusicUniverseCanvas() {
         if (!el || !worldPos) continue;
         _projVec.copy(worldPos).project(camera);
         const screen = ndcToSafeScreen(_projVec.x, _projVec.y, _projVec.z, vw, vh);
-        // Align the pinpoint star core (12px from top) directly with the 3D star coordinates
-        el.style.transform = `translate3d(${screen.xPx.toFixed(1)}px, ${screen.yPx.toFixed(1)}px, 0) translate(-50%, -50%)`;
+        // Anchor the star core (not the label) on the projected coordinate.
+        el.style.transform = `translate3d(${screen.xPx.toFixed(1)}px, ${screen.yPx.toFixed(1)}px, 0) translate(-50%, -6px)`;
         el.style.opacity = screen.visible ? "1" : "0";
         el.style.pointerEvents = screen.visible ? "auto" : "none";
 
@@ -490,17 +491,14 @@ function RadarMusicUniverseCanvas() {
         data-testid="radarmusic-galaxy-canvas"
       />
 
-      {/* Minimal Top-Center Title (strictly clear of top-left Mochi & top-right Audio/Menu on both mobile & desktop) */}
-      <header className="pointer-events-none fixed inset-x-0 top-[68px] z-10 flex flex-col items-center px-4 text-center sm:top-5 sm:px-56">
-        <p className="font-mono text-[10px] uppercase tracking-[0.28em] text-sky-200/75">
-          Room {radarmusicRoom.number} · Parallel Universe
-        </p>
-        <h1 className="mt-0.5 font-display text-lg font-semibold tracking-tight text-white/95 sm:text-2xl">
-          RADARMusic Galaxy
-        </h1>
-      </header>
+      {/*
+        NO WRITE-UPS.
+        The universe carries no title block, no room label, no description.
+        The only text on the page is the four destination titles, and they sit
+        ON their stars as coordinates — not in a header, not in a console.
+      */}
 
-      {/* Five Real Celestial Star Waypoints projected directly onto WebGL star coordinates */}
+      {/* Four Real Celestial Star Waypoints projected directly onto WebGL star coordinates */}
       <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden">
         {CELESTIAL_WAYPOINTS.map((star) => {
           const isActive = activeStar.id === star.id;
@@ -522,11 +520,11 @@ function RadarMusicUniverseCanvas() {
                 rel="noopener noreferrer"
                 onMouseEnter={() => handleSelectStar(star.id)}
                 onFocus={() => handleSelectStar(star.id)}
-                aria-label={`${star.label} — ${star.subtitle}`}
+                aria-label={star.label}
                 data-testid={`galaxy-star-${star.id}`}
-                className="group grid h-6 w-6 place-items-center rounded-full transition-transform duration-200 hover:scale-110 focus-visible:scale-110"
+                className="group flex flex-col items-center gap-1.5 transition-transform duration-200 hover:scale-105 focus-visible:scale-105"
               >
-                {/* Tiny optical pinpoint locked onto the 3D star — no buttons, no labels */}
+                {/* The star itself — a pinpoint locked onto the 3D coordinate */}
                 <span
                   className={`rounded-full transition-all ${
                     isActive
@@ -534,6 +532,14 @@ function RadarMusicUniverseCanvas() {
                       : "h-1.5 w-1.5 bg-white/90 opacity-70 shadow-[0_0_8px_2px_rgba(255,255,255,0.4)] group-hover:opacity-100"
                   }`}
                 />
+                {/* The title, as a coordinate label on the star */}
+                <span
+                  className={`whitespace-nowrap font-mono text-[10px] uppercase tracking-[0.22em] transition-colors ${
+                    isActive ? "text-white" : "text-white/60 group-hover:text-white/90"
+                  }`}
+                >
+                  {star.label}
+                </span>
               </a>
             </div>
           );

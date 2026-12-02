@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useRouter, useRouterState } from "@tanstack/react-router";
 import {
   Compass,
@@ -16,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import { MochiCompanion } from "@/components/mochi/MochiCompanion";
+import { RadarPreloader } from "@/components/preloader/RadarPreloader";
 import { StudioFloorplanMap } from "@/components/hallway/StudioFloorplanMap";
 import { WingPassage3D } from "@/components/hallway/WingPassage3D";
 import { StudioFrameProvider, useStudioFrame } from "@/components/layout/StudioFrameContext";
@@ -54,6 +55,9 @@ function StudioAppFrame({ children }: { children: ReactNode }) {
   } = useStudioFrame();
 
   const [audioSnap, setAudioSnap] = useState<StudioAudioSnapshot>(() => studioAudio.getSnapshot());
+  const ytHostRef = useRef<HTMLDivElement>(null);
+  const [roomVeil, setRoomVeil] = useState<string | null>(null);
+  const previousPath = useRef(pathname);
 
   const isHallwayHome = pathname === "/";
   const isFullBleedRoute =
@@ -66,9 +70,33 @@ function StudioAppFrame({ children }: { children: ReactNode }) {
     return unsub;
   }, []);
 
+  /* Mount the hallway playlist player once, hidden behind the frame. */
+  useEffect(() => {
+    if (ytHostRef.current) studioAudio.mountYouTube(ytHostRef.current);
+  }, []);
+
   useEffect(() => {
     studioAudio.setLocation(isHallwayHome && !activeWing && !mapOpen);
   }, [isHallwayHome, activeWing, mapOpen]);
+
+  /*
+   * Room arrival veil.
+   *
+   * The hallway already covers the door swing with its own threshold
+   * preloader. This is the other half: when a room route mounts, the room
+   * paints underneath a short veil and then reveals — so the swap is never a
+   * hard cut, and the corridor is never glimpsed between the two.
+   */
+  useEffect(() => {
+    const from = previousPath.current;
+    previousPath.current = pathname;
+    if (from === pathname) return;
+    const enteringRoom = from === "/" && pathname !== "/";
+    if (!enteringRoom) return;
+    setRoomVeil(pathname);
+    const timer = window.setTimeout(() => setRoomVeil(null), 520);
+    return () => window.clearTimeout(timer);
+  }, [pathname]);
 
   const cycleThemeMode = useCallback(() => {
     const order: ThemeMode[] = ["system", "light", "dark"];
@@ -128,6 +156,7 @@ function StudioAppFrame({ children }: { children: ReactNode }) {
       className="app-shell studio-global-shell h-dvh w-screen overflow-hidden bg-transparent text-foreground"
       data-theme-mode={mode}
       data-studio-lighting={isDaylight ? "day" : "night"}
+      data-route={isHallwayHome ? "hallway" : "room"}
     >
       <a
         href="#main-content"
@@ -162,15 +191,21 @@ function StudioAppFrame({ children }: { children: ReactNode }) {
 
         {/* Top-Right Expandable Studio Menu + Hallway Audio Control */}
         <header className="studio-hallway-topbar" aria-label="Studio Controls">
+          {/*
+            Hallway music control. The track title is deliberately NOT shown
+            here — the hallway is the soundtrack, not a media player. Only the
+            mute affordance and the skip control remain.
+          */}
           <div className="studio-hallway-audio-pill" data-testid="studio-audio-control">
             <button
               type="button"
               onClick={() => studioAudio.toggleMute()}
               aria-label={
                 audioSnap.muted || !audioSnap.playing
-                  ? `Unmute hallway soundtrack (${audioSnap.track.title})`
-                  : `Mute hallway soundtrack (${audioSnap.track.title})`
+                  ? "Unmute hallway music"
+                  : "Mute hallway music"
               }
+              aria-pressed={audioSnap.muted || !audioSnap.playing}
               className="studio-hallway-audio-btn"
               data-testid="studio-audio-mute"
             >
@@ -179,18 +214,11 @@ function StudioAppFrame({ children }: { children: ReactNode }) {
               ) : (
                 <Volume2 size={14} aria-hidden />
               )}
-              <span className="studio-hallway-audio-title">
-                {audioSnap.muted || !audioSnap.playing
-                  ? "Sound Off"
-                  : audioSnap.ducked
-                    ? `${audioSnap.track.title} · Soft`
-                    : audioSnap.track.title}
-              </span>
             </button>
             <button
               type="button"
               onClick={() => studioAudio.nextTrack(1)}
-              aria-label="Next studio playlist track"
+              aria-label="Next hallway track"
               className="studio-hallway-audio-next"
               data-testid="studio-audio-next"
             >
@@ -356,6 +384,24 @@ function StudioAppFrame({ children }: { children: ReactNode }) {
           onEnterRoom={handleEnterDoorway}
           onClose={() => setMapOpen(false)}
         />
+      )}
+
+      {/*
+        Hallway playlist player.
+        The YouTube IFrame API needs a real element in the document; it is
+        parked off-screen at 1px so it never paints, never takes a tap, and
+        never shows YouTube chrome. The audio is the point.
+      */}
+      <div
+        ref={ytHostRef}
+        aria-hidden="true"
+        data-testid="hallway-music-host"
+        className="studio-hallway-music-host"
+      />
+
+      {/* Room arrival veil — the second half of the door threshold. */}
+      {roomVeil && (
+        <RadarPreloader variant="room" holdMs={180} onComplete={() => setRoomVeil(null)} />
       )}
     </div>
   );

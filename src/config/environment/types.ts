@@ -32,6 +32,7 @@ export type RoomId =
   | "distribution"
   | "motherland"
   | "radarroom"
+  | "reader"
   | "exit";
 
 /** Public vs restricted. Restricted rooms must be enforced server-side. */

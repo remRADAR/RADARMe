@@ -122,6 +122,17 @@ export const ENVIRONMENT_ROUTES: RouteEntry[] = [
     gap: "Interactive props are not yet wired to real content sources.",
   },
   {
+    path: "/reader",
+    label: "The Reading Room",
+    roomId: "reader",
+    exists: true,
+    status: "live",
+    access: "public",
+    environment: true,
+    responsibility:
+      "Reader hall and reader store: the archive read in the hall, the collected editions taken from the store.",
+  },
+  {
     path: "https://radarcharts.net",
     label: "Final Exit — RADARCharts",
     roomId: "exit",

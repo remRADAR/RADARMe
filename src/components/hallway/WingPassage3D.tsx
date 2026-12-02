@@ -24,7 +24,13 @@ function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingCo
   return [canvas, ctx];
 }
 
-function speckle(ctx: CanvasRenderingContext2D, w: number, h: number, count: number, alpha: number) {
+function speckle(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  count: number,
+  alpha: number,
+) {
   for (let i = 0; i < count; i++) {
     const x = Math.random() * w;
     const y = Math.random() * h;
@@ -35,15 +41,22 @@ function speckle(ctx: CanvasRenderingContext2D, w: number, h: number, count: num
   }
 }
 
-function plaqueTexture(label: string, accent: string): THREE.CanvasTexture {
+/**
+ * Wing door plaques.
+ *
+ * Black and white, matching the hallway signage: the passageway doors are
+ * architecture, not accent chips. `accent` is accepted for call-site
+ * compatibility but deliberately ignored — the plate is monochrome.
+ */
+function plaqueTexture(label: string, _accent?: string): THREE.CanvasTexture {
   const [canvas, ctx] = makeCanvas(256, 64);
-  ctx.fillStyle = accent;
+  ctx.fillStyle = "#000000";
   ctx.fillRect(0, 0, 256, 64);
-  ctx.strokeStyle = "rgba(0,0,0,0.35)";
-  ctx.lineWidth = 6;
-  ctx.strokeRect(3, 3, 250, 58);
-  ctx.fillStyle = "#171208";
-  ctx.font = "700 30px system-ui, sans-serif";
+  ctx.strokeStyle = "rgba(255,255,255,0.55)";
+  ctx.lineWidth = 1;
+  ctx.strokeRect(5, 5, 246, 54);
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "600 20px 'DM Mono', monospace";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText(label.toUpperCase().slice(0, 18), 128, 34);

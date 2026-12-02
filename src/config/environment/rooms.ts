@@ -719,6 +719,90 @@ const EXIT: EnvironmentRoom = {
 };
 
 /* ------------------------------------------------------------------ */
+/* Room 09 — The Reader Hall / Reader Store                            */
+/* ------------------------------------------------------------------ */
+
+const READER: EnvironmentRoom = {
+  id: "reader",
+  number: "09",
+  title: "The Reading Room",
+  signLabel: "Reader Hall\nReader Store",
+  subtitle: "Archive · magazine · interviews · collected editions",
+  description:
+    "The reading room of the building: the hall where the RADAR archive is read, and the store where the collected editions are taken away.",
+  purpose:
+    "Reading. The long-form counterpart to the broadcast rooms — where the archive is the content, not a menu to it.",
+  access: "public",
+  status: "live",
+  // Black and white signage: this room is deliberately uncoloured on the wall.
+  accentHex: "#000000",
+  lighting: {
+    ambient: 0.3,
+    key: 0.5,
+    accentHex: "#FFFFFF",
+    atmosphere: 0.2,
+    followsDeviceTheme: true,
+  },
+  assets: {},
+  hotspots: [
+    {
+      id: "hs-reader-shelves",
+      label: "The Shelves",
+      ariaLabel: "Reader shelves — magazine, interviews, articles, archive",
+      position: { x: -2.6, y: 1.5, z: -5 },
+      interaction: "select",
+      destinationId: "dest-reader-magazine",
+      reducedMotionSafe: true,
+    },
+    {
+      id: "hs-reader-desk",
+      label: "The Reading Desk",
+      ariaLabel: "Reading desk — the current issue",
+      position: { x: 2.6, y: 1.1, z: -5 },
+      interaction: "select",
+      destinationId: "dest-reader-archive",
+      reducedMotionSafe: true,
+    },
+  ],
+  destinations: [
+    {
+      id: "dest-reader-magazine",
+      label: "RADAR Magazine",
+      description: "Long-form culture, cover features and the current issue.",
+      kind: "internal",
+      to: "/network/magazine",
+      status: "live",
+    },
+    {
+      id: "dest-reader-interviews",
+      label: "Interviews",
+      description: "Artist conversations and studio sessions.",
+      kind: "internal",
+      to: "/network/interviews",
+      status: "live",
+    },
+    {
+      id: "dest-reader-articles",
+      label: "Articles",
+      description: "Reporting and analysis across the RADAR network.",
+      kind: "internal",
+      to: "/network/articles",
+      status: "live",
+    },
+    {
+      id: "dest-reader-archive",
+      label: "The Archive",
+      description: "Everything published, kept and readable.",
+      kind: "external",
+      externalUrl: "https://radarcharts.net/ontheradar/articles",
+      status: "live",
+    },
+  ],
+  returnTo: "hallway",
+  route: "/reader",
+};
+
+/* ------------------------------------------------------------------ */
 /* Registry                                                            */
 /* ------------------------------------------------------------------ */
 
@@ -730,6 +814,7 @@ export const ROOMS: Record<RoomId, EnvironmentRoom> = {
   distribution: DISTRIBUTION,
   motherland: MOTHERLAND,
   radarroom: RADARROOM,
+  reader: READER,
   exit: EXIT,
 };
 
@@ -742,6 +827,7 @@ export const ROOM_ORDER: RoomId[] = [
   "distribution",
   "motherland",
   "radarroom",
+  "reader",
   "exit",
 ];
 

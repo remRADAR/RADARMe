@@ -490,18 +490,21 @@ export function createDoorwaySignTexture(
   const ctx = canvas.getContext("2d")!;
 
   const isDark = theme === "dark";
-  const signAccent =
-    !isDark && doorway.accentHex.toUpperCase() === "#FFFFFF"
-      ? "#18181b"
-      : !isDark && doorway.accentHex === "#22C55E"
-        ? "#15803d"
-        : !isDark && doorway.accentHex === "#7FC8F8"
-          ? "#0369a1"
-          : doorway.accentHex;
+  /*
+   * DOOR TAGS ARE BLACK AND WHITE.
+   * ------------------------------
+   * The first passage into the reader hall / reader store must read as
+   * institutional signage, not as a colour-coded room. Every accent is
+   * collapsed to pure ink: white on the dark plate, black on the light plate.
+   * No room accent, no hue, no tint — just black and white.
+   */
+  const signAccent = isDark ? "#ffffff" : "#000000";
+  const plateInk = isDark ? "#ffffff" : "#000000";
+  const plateMuted = isDark ? "rgba(255,255,255,0.72)" : "rgba(0,0,0,0.72)";
 
   const bgGrad = ctx.createLinearGradient(0, 0, 0, h);
-  bgGrad.addColorStop(0, isDark ? "#171822" : "#ffffff");
-  bgGrad.addColorStop(1, isDark ? "#0e0f15" : "#f2f3f5");
+  bgGrad.addColorStop(0, isDark ? "#0b0b0d" : "#ffffff");
+  bgGrad.addColorStop(1, isDark ? "#000000" : "#f4f4f4");
   ctx.fillStyle = bgGrad;
   ctx.fillRect(0, 0, w, h);
 
@@ -518,7 +521,7 @@ export function createDoorwaySignTexture(
   ctx.fillText(topTag, 32, 48);
 
   const lines = doorway.signLabel.split("\n");
-  ctx.fillStyle = isDark ? "#ffffff" : "#18181b";
+  ctx.fillStyle = plateInk;
   if (lines.length === 1) {
     ctx.font = '600 50px "Oswald", "Archivo", sans-serif';
     ctx.fillText(lines[0].toUpperCase(), 32, 118, w - 64);
@@ -529,7 +532,7 @@ export function createDoorwaySignTexture(
     ctx.fillText(lines[1].toUpperCase(), 32, 142, w - 64);
   }
 
-  ctx.fillStyle = isDark ? "rgba(255,255,255,0.78)" : "rgba(24,24,27,0.76)";
+  ctx.fillStyle = plateMuted;
   ctx.font = '400 22px "Newsreader", Georgia, serif';
   ctx.fillText(doorway.subtitle, 32, 188, w - 64);
 
