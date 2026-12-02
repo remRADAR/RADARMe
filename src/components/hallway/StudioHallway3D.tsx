@@ -2,6 +2,7 @@ import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import {
+  BACK_GALLERY_SRCS,
   buildHallwayScene,
   sceneAnchors,
   type HallwayScene,
@@ -963,6 +964,91 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
 
         frameRigs.push({ frame, group, bezelMat, lampWashMat, hover: 0, focus: 0 });
       }
+
+      /* ------------------------------------------------------------ */
+      /* Look-back Gallery (Inner Wall Portraits)                     */
+      /* ------------------------------------------------------------ */
+
+      // These portraits are deliberately not hallway anchors: they are a
+      // visual reward for turning around, not another set of destinations.
+      // Keep the source list in hallwayScene.ts so the gallery can grow
+      // without changing the renderer's scene model.
+      const backGalleryFrameW = 0.96;
+      const backGalleryFrameH = 1.38;
+      const backGalleryArtW = backGalleryFrameW - 0.1;
+      const backGalleryArtH = backGalleryFrameH - 0.1;
+      const backGalleryFrameGeo = track(
+        new THREE.BoxGeometry(backGalleryFrameW, backGalleryFrameH, 0.055),
+      );
+      const backGalleryArtGeo = track(new THREE.PlaneGeometry(backGalleryArtW, backGalleryArtH));
+      const backGalleryMatGeo = track(
+        new THREE.PlaneGeometry(backGalleryFrameW, backGalleryFrameH),
+      );
+      const backGalleryBezelMat = track(
+        new THREE.MeshPhysicalMaterial({
+          color: 0x201915,
+          roughness: 0.3,
+          metalness: 0.42,
+          clearcoat: 0.38,
+          clearcoatRoughness: 0.28,
+        }),
+      );
+      const backGalleryMat = track(
+        new THREE.MeshStandardMaterial({ color: 0xf4efe6, roughness: 0.92 }),
+      );
+      const backGalleryRadius = HALLWAY_R_INNER + 0.08;
+      const backGalleryY = 2.12;
+      const backGalleryTextureAspect = backGalleryArtW / backGalleryArtH;
+
+      BACK_GALLERY_SRCS.forEach((src, index) => {
+        const angle = (index / BACK_GALLERY_SRCS.length) * Math.PI * 2;
+        const group = new THREE.Group();
+        const cosA = Math.cos(angle);
+        const sinA = Math.sin(angle);
+        group.position.set(backGalleryRadius * cosA, 0, backGalleryRadius * sinA);
+        group.lookAt(0, 0, 0);
+
+        const frame = new THREE.Mesh(backGalleryFrameGeo, backGalleryBezelMat);
+        frame.position.set(0, backGalleryY, 0.015);
+        group.add(frame);
+
+        const board = new THREE.Mesh(backGalleryMatGeo, backGalleryMat);
+        board.position.set(0, backGalleryY, 0.046);
+        group.add(board);
+
+        const artMat = track(
+          new THREE.MeshStandardMaterial({
+            color: 0xffffff,
+            roughness: 0.36,
+            metalness: 0.02,
+            emissive: 0xfff8ef,
+            emissiveIntensity: 0.04,
+          }),
+        );
+        const texture = texLoader.load(
+          src,
+          (loaded) => {
+            applyCoverFit(loaded, backGalleryTextureAspect);
+            artMat.needsUpdate = true;
+            requestRender();
+          },
+          undefined,
+          () => {
+            /* keep the archival mat visible when an optional portrait is unavailable */
+          },
+        );
+        texture.colorSpace = THREE.SRGBColorSpace;
+        texture.anisotropy = maxAniso;
+        texture.minFilter = THREE.LinearMipmapLinearFilter;
+        texture.magFilter = THREE.LinearFilter;
+        track(texture);
+        artMat.map = texture;
+
+        const art = new THREE.Mesh(backGalleryArtGeo, artMat);
+        art.position.set(0, backGalleryY, 0.079);
+        group.add(art);
+        scene.add(group);
+      });
 
       /* ------------------------------------------------------------ */
       /* Windows: Mullions, Stencil Cutout Portals, Drapes & Floor Glow */
