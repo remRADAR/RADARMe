@@ -24,7 +24,13 @@ function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingCo
   return [canvas, ctx];
 }
 
-function speckle(ctx: CanvasRenderingContext2D, w: number, h: number, count: number, alpha: number) {
+function speckle(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  count: number,
+  alpha: number,
+) {
   for (let i = 0; i < count; i++) {
     const x = Math.random() * w;
     const y = Math.random() * h;

@@ -46,7 +46,13 @@ function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingCo
   return [canvas, ctx];
 }
 
-function speckle(ctx: CanvasRenderingContext2D, w: number, h: number, count: number, alpha: number) {
+function speckle(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  count: number,
+  alpha: number,
+) {
   for (let i = 0; i < count; i++) {
     const x = Math.random() * w;
     const y = Math.random() * h;
@@ -168,11 +174,7 @@ function RegistryRoomGL({ room }: { room: EnvironmentRoom }) {
     container.appendChild(renderer.domElement);
 
     if (room.lighting.atmosphere > 0.05) {
-      scene.fog = new THREE.Fog(
-        bgColor,
-        9,
-        Math.max(12, 30 - room.lighting.atmosphere * 14),
-      );
+      scene.fog = new THREE.Fog(bgColor, 9, Math.max(12, 30 - room.lighting.atmosphere * 14));
     }
 
     // ---- Procedural shell textures ----
@@ -251,9 +253,7 @@ function RegistryRoomGL({ room }: { room: EnvironmentRoom }) {
 
     // ---- Lighting, driven by the room's declared preset ----
     const L = room.lighting;
-    scene.add(
-      new THREE.AmbientLight(0xfff2dd, 0.35 + L.ambient * (day ? 2.4 : 1.2)),
-    );
+    scene.add(new THREE.AmbientLight(0xfff2dd, 0.35 + L.ambient * (day ? 2.4 : 1.2)));
     const keyLight = new THREE.DirectionalLight(0xffffff, 0.4 + L.key * (day ? 2.2 : 1.5));
     keyLight.position.set(3, 6, 4);
     scene.add(keyLight);
