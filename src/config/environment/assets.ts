@@ -27,6 +27,18 @@ export const RADARCHARTS_ORIGIN = "https://radarcharts.net";
 
 const site = (path: string) => `${RADARSITE_ORIGIN}${path}`;
 
+/**
+ * Brand marks are served from RADARMe's own origin.
+ *
+ * They are loaded as WebGL textures (RegistryRoomStage billboards), and a
+ * cross-origin texture needs CORS headers on the image response. radarcharts.net
+ * does not send `Access-Control-Allow-Origin`, so hot-linking them made the
+ * texture load fail and the billboard fell back to a blank face. The files are
+ * copied from RADARSite's `public/assets/tickers/brands/logos/` into
+ * `public/media/brand/tickers/` so they are same-origin and need no CORS.
+ */
+const brandMark = (file: string) => `/media/brand/tickers/${file}`;
+
 /* ------------------------------------------------------------------ */
 /* Brand                                                               */
 /* ------------------------------------------------------------------ */
@@ -34,7 +46,7 @@ const site = (path: string) => `${RADARSITE_ORIGIN}${path}`;
 export const BRAND_ASSETS: Record<string, AssetRef> = {
   "logo-stayaktiv": {
     id: "logo-stayaktiv",
-    src: site("/assets/tickers/projects/logos/stayaktiv-logo.png"),
+    src: brandMark("stayaktiv.png"),
     kind: "logo",
     owner: "RADARSite",
     attribution: "STAY AKTIV — RADARCharts by REM",
@@ -42,7 +54,7 @@ export const BRAND_ASSETS: Record<string, AssetRef> = {
   },
   "logo-remradar": {
     id: "logo-remradar",
-    src: site("/assets/tickers/brands/logos/remRADAR.PNG"),
+    src: brandMark("remradar.png"),
     kind: "logo",
     owner: "RADARSite",
     attribution: "remRADAR — RADARCharts by REM",
@@ -50,7 +62,7 @@ export const BRAND_ASSETS: Record<string, AssetRef> = {
   },
   "logo-rem": {
     id: "logo-rem",
-    src: site("/assets/tickers/brands/logos/REM.PNG"),
+    src: brandMark("rem.png"),
     kind: "logo",
     owner: "RADARSite",
     attribution: "REM — RADARCharts by REM",

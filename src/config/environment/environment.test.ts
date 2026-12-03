@@ -262,15 +262,31 @@ test("non-RADARMe assets carry attribution", () => {
   }
 });
 
-test("RADARSite assets use the absolute origin, never a bare path", () => {
+test("RADARSite assets resolve to a real origin, never a bare path", () => {
+  // Two legitimate shapes:
+  //   - an absolute radarcharts.net URL, for assets only ever used as <img>/<a>
+  //   - a same-origin /media/... path, for assets loaded as WebGL textures
+  //     (a cross-origin texture needs CORS headers, which radarcharts.net does
+  //     not send, so those files are mirrored into public/media/)
+  // A bare path that is NOT under /media/ would 404, so it is still rejected.
   for (const asset of Object.values(ASSET_MANIFEST)) {
-    if (asset.owner === "RADARSite") {
-      assert.match(
-        asset.src,
-        /^https:\/\/radarcharts\.net\//,
-        `${asset.id} must be absolute — a bare path 404s cross-origin`,
-      );
-    }
+    if (asset.owner !== "RADARSite") continue;
+    const absolute = /^https:\/\/radarcharts\.net\//.test(asset.src);
+    const mirrored = /^\/media\//.test(asset.src);
+    assert.ok(
+      absolute || mirrored,
+      `${asset.id} must be an absolute radarcharts.net URL or a mirrored /media/ path — got ${asset.src}`,
+    );
+  }
+});
+
+test("brand marks are mirrored same-origin so they can be WebGL textures", () => {
+  // RegistryRoomStage loads these through THREE.TextureLoader. A cross-origin
+  // texture without CORS taints and fails to upload, leaving a blank billboard.
+  for (const id of ["logo-rem", "logo-remradar", "logo-stayaktiv"]) {
+    const asset = ASSET_MANIFEST[id];
+    assert.ok(asset, `${id} must exist`);
+    assert.match(asset.src, /^\/media\/brand\/tickers\//, `${id} must be same-origin`);
   }
 });
 
