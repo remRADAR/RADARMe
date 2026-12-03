@@ -70,6 +70,26 @@
     linear-gradient(to bottom, #fbfaf7, #f4f3f0);
 }
 
+/*
+ * A room whose body is a dark scene in BOTH themes.
+ *
+ * The skeleton is what the user stares at while the lazy stage chunk loads.
+ * For the RADARMusic universe and the MotherLand lakeside, following the app
+ * theme meant a light-theme user got a full-screen WHITE panel for the whole
+ * chunk load, then a hard snap to a black sky. The skeleton now matches the
+ * room, not the theme.
+ *
+ * `[data-tone="dark"]` is set by RoomPage's `stageTone` prop, and the
+ * `:is(.light, .dark)` prefix gives it the specificity to beat the `.light`
+ * rule above without an `!important`.
+ */
+.room-page__stage-skeleton[data-tone="dark"],
+:is(.light, .dark) .room-page__stage-skeleton[data-tone="dark"] {
+  background:
+    radial-gradient(120% 80% at 50% 0%, rgba(255, 255, 255, 0.06), transparent 60%),
+    linear-gradient(to bottom, #0a0b10, #06070b);
+}
+
 /* ---------------------------------------------------------------- */
 /* Sheet — the room's works and actions                             */
 /* ---------------------------------------------------------------- */
@@ -138,6 +158,25 @@
 
 .room-page--page .room-page__scroll {
   padding-top: calc(env(safe-area-inset-top) + 84px);
+}
+
+/* ---------------------------------------------------------------- */
+/* Bare variant — the stage IS the room, and the shell adds no DOM   */
+/* ---------------------------------------------------------------- */
+
+/*
+ * The RADARMusic universe is the one room whose own body renders its
+ * destinations as real furniture: the four star waypoints, labelled on the
+ * stars themselves. Its design forbids a sheet over the sky, so the shell
+ * wraps it without adding one.
+ *
+ * The stage therefore takes the whole viewport again — the `--room-sheet-top`
+ * band exists only to keep a stage out from behind a sheet, and there is no
+ * sheet here.
+ */
+.room-page--bare .room-page__stage {
+  inset: 0;
+  height: 100%;
 }
 
 .room-page__scroll {

@@ -84,8 +84,16 @@ function StudioAppFrame({ children }: { children: ReactNode }) {
     "/reader",
     "/hub",
     "/motherland",
+    "/distribution",
   ];
-  const isFullBleedRoute = FULL_BLEED_ROUTES.includes(pathname);
+  /*
+   * Trailing-slash safe. `/motherland/` and `/motherland` are the same room,
+   * and a room that fell out of this list would be wrapped in the page scroll
+   * container — which nests a second scroll viewport inside the room's own and
+   * puts the HUD band back on top of its content.
+   */
+  const normalisedPath = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
+  const isFullBleedRoute = FULL_BLEED_ROUTES.includes(normalisedPath);
   const isDaylight = theme === "light";
 
   useEffect(() => {

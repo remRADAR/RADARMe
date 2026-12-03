@@ -2,8 +2,9 @@ import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from "re
 import { Link } from "@tanstack/react-router";
 import { ArrowUpRight, ChevronLeft, Compass, Lock, Sparkles } from "lucide-react";
 import { ROOMS } from "@/config/environment/rooms";
-import type { Destination, EnvironmentRoom, RoomId } from "@/config/environment/types";
+import type { EnvironmentRoom, RoomId } from "@/config/environment/types";
 import type { CustomizableRoomKey } from "@/lib/roomBuilder";
+import { CHIP_LABEL, actionState } from "@/lib/roomActions";
 import { useAuth } from "@/lib/auth";
 
 /**
@@ -74,8 +75,27 @@ export interface RoomPageProps {
    * lower half — a place you are standing in.
    * `page`: there is no 3D body, so the sheet fills the viewport — a room
    * whose own content is the space.
+   * `bare`: the stage IS the whole room and there is no sheet at all. Only for
+   * a room whose own body already renders its destinations as real furniture
+   * (the RADARMusic universe's stars). The shell still wraps it — it supplies
+   * the stage slot, the lazy boundary and the room identity — but it adds no
+   * DOM over the room, because that room's design forbids it.
    */
-  variant?: "docked" | "page";
+  variant?: "docked" | "page" | "bare";
+  /**
+   * The tone of the room's body, used for the loading skeleton.
+   *
+   * The skeleton is what the user sees while the lazy stage chunk is in
+   * flight. It must match the room it is standing in for, NOT the app theme:
+   * the RADARMusic universe and the MotherLand lakeside are dark scenes in
+   * both themes, so a light-theme skeleton flashed a full-screen white panel
+   * for the whole chunk load and then snapped to a black sky. `dark` pins the
+   * skeleton to the room's own tone regardless of theme.
+   *
+   * Defaults to `theme` (the old behaviour) for a room whose body follows the
+   * app's colour scheme.
+   */
+  stageTone?: "theme" | "dark";
 }
 
 export function RoomPage({
@@ -87,6 +107,7 @@ export function RoomPage({
   hideWorkspace = false,
   hideActions = false,
   variant = "docked",
+  stageTone = "theme",
 }: RoomPageProps) {
   const room = ROOMS[roomId];
 
@@ -95,20 +116,27 @@ export function RoomPage({
       className={`room-page room-page--${variant}`}
       data-testid={`room-page-${roomId}`}
       data-room={roomId}
+      data-stage-tone={stageTone}
     >
-      {stage && <RoomStageSlot>{stage}</RoomStageSlot>}
+      {stage && (
+        <RoomStageSlot decorative={variant !== "bare"} tone={stageTone}>
+          {stage}
+        </RoomStageSlot>
+      )}
 
-      <div className="room-page__sheet">
-        <div className="room-page__scroll">
-          <div className="room-page__inner">
-            {!hideHeader && <RoomHeader room={room} />}
-            {!hideActions && <RoomActionBar room={room} />}
-            {children}
-            {!hideWorkspace && roomKey && <RoomWorks room={room} roomKey={roomKey} />}
-            <RoomReturn room={room} />
+      {variant !== "bare" && (
+        <div className="room-page__sheet">
+          <div className="room-page__scroll">
+            <div className="room-page__inner">
+              {!hideHeader && <RoomHeader room={room} />}
+              {!hideActions && <RoomActionBar room={room} />}
+              {children}
+              {!hideWorkspace && roomKey && <RoomWorks room={room} roomKey={roomKey} />}
+              <RoomReturn room={room} />
+            </div>
           </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }
@@ -138,11 +166,34 @@ export function RoomHeader({ room }: { room: EnvironmentRoom }) {
 /**
  * The stage is the room's body. It is lazy, and the slot reserves the canvas
  * box so the room does not jump when three.js finishes loading.
+ *
+ * `decorative` is true for a stage that is only scenery behind a sheet. A
+ * `bare` room's stage IS the room and carries real controls (the universe's
+ * star links, MotherLand's ways in), so it must stay in the accessibility
+ * tree — hiding it would hide the room.
  */
-function RoomStageSlot({ children }: { children: ReactNode }) {
+function RoomStageSlot({
+  children,
+  decorative,
+  tone,
+}: {
+  children: ReactNode;
+  decorative: boolean;
+  tone: "theme" | "dark";
+}) {
   return (
-    <div className="room-page__stage" aria-hidden>
-      <Suspense fallback={<div className="room-page__stage-skeleton" />}>{children}</Suspense>
+    <div className="room-page__stage" aria-hidden={decorative || undefined}>
+      <Suspense
+        fallback={
+          <div
+            className="room-page__stage-skeleton"
+            data-tone={tone}
+            data-testid="room-stage-skeleton"
+          />
+        }
+      >
+        {children}
+      </Suspense>
     </div>
   );
 }
@@ -151,20 +202,11 @@ function RoomStageSlot({ children }: { children: ReactNode }) {
 /* Action bar                                                          */
 /* ------------------------------------------------------------------ */
 
-type ActionState = "live" | "foundation" | "pending" | "auth";
-
-function actionState(dest: Destination, signedIn: boolean): ActionState {
-  if (dest.kind === "pending" || dest.status === "pending") return "pending";
-  if (dest.requiresAuth && !signedIn) return "auth";
-  return dest.status === "foundation" ? "foundation" : "live";
-}
-
-const CHIP_LABEL: Record<ActionState, string | null> = {
-  live: null,
-  foundation: "Foundation",
-  pending: "Not available",
-  auth: "Sign in",
-};
+/*
+ * The presentation rule itself lives in `@/lib/roomActions`, because the
+ * RADARMusic universe renders its own destinations (the stars) and must apply
+ * the identical rule. One contract, one implementation.
+ */
 
 /**
  * The room's actions, derived from the registry.
