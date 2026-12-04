@@ -19,9 +19,6 @@ export default defineConfig(({ command }) => ({
     tsconfigPaths: true,
     alias: {
       "@": `${process.cwd()}/src`,
-      // The Mochi figure is a Framer component; RADARMe is not a Framer site,
-      // so it resolves to a local shim providing the four exports it needs.
-      framer: `${process.cwd()}/src/vendor/framer/index.ts`,
     },
     dedupe: [
       "react",

@@ -7,8 +7,8 @@
  * tapped. Replaces the RADARMatrix call-matrix integration as the app's AI
  * system.
  *
- * The figure itself is the vendored Framer component; everything around it —
- * the frame, the growth, the chat, the season/time dressing — is ours.
+ * The figure and its motion are local RADARMe code; everything around it — the
+ * frame, the growth, the chat, the season/time dressing — is ours as well.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";

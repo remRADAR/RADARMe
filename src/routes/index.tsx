@@ -16,6 +16,7 @@ import {
   type StudioHallwayHandle,
 } from "@/components/hallway/StudioHallway3D";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
+import { RadarSitePreloader } from "@/components/loading/RadarSitePreloader";
 import { useStudioFrame } from "@/components/layout/StudioFrameContext";
 import {
   sceneAnchors,
@@ -535,38 +536,17 @@ function StudioHallwayPage() {
         </section>
       )}
 
-      {/* Doorway entry sequence — the closing-door beat for the exit */}
+      {/* Doorway entry sequence — the RADARSite loader carries the transition */}
       {enteringDoor && (
-        <div
-          role="status"
-          aria-live="polite"
-          className={`studio-hallway-transition ${
-            enteringDoor.isExit ? "is-exit" : enteringDoor.route === "/radarmusic" ? "is-beam" : ""
-          }`}
-        >
-          <div className="space-y-2">
-            <p
-              className="font-mono text-xs uppercase tracking-[0.24em]"
-              style={{ color: enteringDoor.accentHex }}
-            >
-              {enteringDoor.isExit
-                ? "The door closes behind you"
-                : `Entering Room ${enteringDoor.number}`}
-            </p>
-            <h2
-              className="text-4xl font-semibold uppercase sm:text-5xl"
-              style={{ fontFamily: "var(--font-hallway-display)" }}
-            >
-              {enteringDoor.title}
-            </h2>
-            <p
-              className="text-sm text-[var(--studio-muted)]"
-              style={{ fontFamily: "var(--font-hallway-serif)" }}
-            >
-              {enteringDoor.subtitle}
-            </p>
-          </div>
-        </div>
+        <RadarSitePreloader
+          visible
+          label={enteringDoor.isExit ? "Tuning the signal…" : "Loading RADAR Studio…"}
+          detail={
+            enteringDoor.isExit
+              ? "Returning to remRADAR"
+              : `Entering Room ${enteringDoor.number} · ${enteringDoor.title}`
+          }
+        />
       )}
     </div>
   );

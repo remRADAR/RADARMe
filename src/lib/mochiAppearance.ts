@@ -5,11 +5,9 @@
  * Mochi is the app's AI companion. It should look like it lives in the same
  * world as the hallway: dressed for the season, lit for the hour.
  *
- * The vendored Framer component only knows one outfit (Christmas, in December).
- * This module is the extra script the brief asks for: it derives a full
- * appearance — body fill, material, eye colour, outfit colours, snow, mood and
- * a greeting — from the visitor's real date and clock, and hands it to the
- * component as props.
+ * This module derives a full appearance — body fill, material, eye colour,
+ * outfit colours, snow, mood and a greeting — from the visitor's real date and
+ * clock, and hands it to the local animated figure as props.
  *
  * Pure functions only. No DOM, no React. Unit-testable.
  */
@@ -226,7 +224,7 @@ export function appearanceForDate(date: Date = new Date()): MochiAppearance {
 }
 
 /**
- * The props object the vendored Mochi component expects.
+ * The props object the animated Mochi figure expects.
  *
  * Kept separate from `MochiAppearance` so the appearance stays a plain data
  * description that other surfaces (the chat header, the settings panel) can

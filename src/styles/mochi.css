@@ -61,9 +61,8 @@
   outline-offset: 4px;
 }
 
-/* The canvas the Framer component draws into. The component reserves extra
-   height for the hat and pompom (its own EXT_OUTFIT), so the box is slightly
-   taller than wide — a square box clips the beanie. */
+/* The local figure reserves extra height for the hat and pompom, so the box is
+   slightly taller than wide — a square box clips the beanie. */
 .mochi-figure__canvas {
   position: absolute;
   inset: -8% 0 -14% 0;
@@ -71,6 +70,8 @@
   border-radius: 18px;
   overflow: visible;
   background: transparent;
+  animation: mochi-idle-float 4.2s ease-in-out infinite;
+  transform-origin: 50% 82%;
 }
 
 .mochi-figure__canvas > * {
@@ -79,9 +80,17 @@
   display: block;
 }
 
+/* A small idle beat keeps Mochi visibly alive without competing with the room. */
+@keyframes mochi-idle-float {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  50% { transform: translate3d(0, -3px, 0) rotate(-1deg); }
+}
+
 /* A smile beat when tapped. */
 .mochi-root.is-smiling .mochi-figure__canvas {
-  animation: mochi-smile 900ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation:
+    mochi-idle-float 4.2s ease-in-out infinite,
+    mochi-smile 900ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @keyframes mochi-smile {
@@ -317,6 +326,7 @@
   .mochi-figure,
   .mochi-figure__glow,
   .mochi-figure__ring,
+  .mochi-figure__canvas,
   .mochi-panel,
   .mochi-msg {
     transition: none !important;
