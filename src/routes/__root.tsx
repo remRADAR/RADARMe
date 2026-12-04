@@ -13,7 +13,10 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import appCss from "../styles.css?url";
 import { ThemeProvider } from "../lib/theme";
 import { AuthProvider } from "../lib/auth";
-import { registerRadarMeServiceWorker } from "../lib/register-service-worker";
+import {
+  installPreloadErrorRecovery,
+  registerRadarMeServiceWorker,
+} from "../lib/register-service-worker";
 import { AppShell } from "../components/layout/AppShell";
 import { RadarSitePreloader } from "../components/loading/RadarSitePreloader";
 import { ErrorBoundary } from "../components/ErrorBoundary";
@@ -179,6 +182,7 @@ function RootComponent() {
   const [initialLoading, setInitialLoading] = useState(true);
 
   useEffect(() => {
+    installPreloadErrorRecovery();
     registerRadarMeServiceWorker();
   }, []);
   useEffect(() => {
