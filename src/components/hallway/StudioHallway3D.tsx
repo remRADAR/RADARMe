@@ -261,6 +261,11 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
         0.22,
         140,
       );
+      // Safari/WebKit can preserve a stale camera basis when a canvas is
+      // recreated after a mobile orientation change. Set both explicitly so
+      // the hallway always opens upright.
+      camera.up.set(0, 1, 0);
+      camera.rotation.order = "YXZ";
 
       const pmrem = new THREE.PMREMGenerator(renderer);
       const roomEnv = new RoomEnvironment();
@@ -1734,7 +1739,6 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
           // A small camera breath is visible on narrow mobile screens where
           // the exterior sky/parallax may be outside the current crop.
           camera.position.y += Math.sin(idlePhase * 0.8) * 0.025;
-          camera.rotation.z = Math.sin(idlePhase * 0.45) * 0.0025;
         }
 
         for (const rig of doorRigs) {
