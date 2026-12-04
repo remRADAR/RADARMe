@@ -18,7 +18,8 @@ import {
 import { MochiCompanion } from "@/components/mochi/MochiCompanion";
 import { StudioFloorplanMap } from "@/components/hallway/StudioFloorplanMap";
 import { WingPassage3D } from "@/components/hallway/WingPassage3D";
-import { StudioFrameProvider, useStudioFrame } from "@/components/layout/StudioFrameContext";
+import { StudioFrameProvider } from "@/components/layout/StudioFrameProvider";
+import { useStudioFrame } from "@/components/layout/StudioFrameContext";
 import { type StudioDoorway } from "@/config/hallwayRegistry";
 import { studioAudio, type StudioAudioSnapshot } from "@/lib/studioAudio";
 import { useTheme, type ThemeMode } from "@/lib/theme";
