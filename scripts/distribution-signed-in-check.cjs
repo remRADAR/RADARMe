@@ -133,7 +133,8 @@ async function main() {
       `${ok ? "PASS" : "FAIL"} ${vp.name}/distribution-signed-in  shell=${report.shellPresent} gate=${report.gatePresent} actions=${report.actionCount} disabled=${report.disabledActions} dsps=${report.dspCount} text=${report.bodyText} scrollBottom=${report.scrollBottom} switchTop=${report.switchTop} overlaps=${report.overlaps.length}`,
     );
     if (report.actionLabels.length) console.log("   actions:", report.actionLabels.join(" | "));
-    if (report.overlaps.length) console.log("   overlaps:", JSON.stringify(report.overlaps.slice(0, 4)));
+    if (report.overlaps.length)
+      console.log("   overlaps:", JSON.stringify(report.overlaps.slice(0, 4)));
     if (errors.length) console.log("   page errors:", errors.slice(0, 3));
 
     await page.screenshot({ path: `${OUT}/${vp.name}-distribution-signed-in.png` });

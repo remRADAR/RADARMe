@@ -64,18 +64,19 @@ async function run(room, width, height) {
 
   await page.goto(`${BASE}${room.path}`, { waitUntil: "domcontentloaded", timeout: 45000 });
   // Wait for the room identity, then for the stage to actually mount.
-  await page
-    .waitForSelector('[data-testid^="room-page-"]', { timeout: 20000 })
-    .catch(() => {});
+  await page.waitForSelector('[data-testid^="room-page-"]', { timeout: 20000 }).catch(() => {});
   // A fixed sleep races the lazy three.js chunk: /market mounts its canvas
   // somewhere between 4s and 8s, so a 6s wait sometimes caught it and
   // sometimes did not. Wait for the canvas itself, then let it paint.
   if (room.hasCanvas !== false) {
     await page
-      .waitForFunction(() => {
-        const c = document.querySelector("canvas");
-        return !!c && c.width > 0 && c.height > 0;
-      }, { timeout: 25000 })
+      .waitForFunction(
+        () => {
+          const c = document.querySelector("canvas");
+          return !!c && c.width > 0 && c.height > 0;
+        },
+        { timeout: 25000 },
+      )
       .catch(() => {});
   } else {
     // A DOM room (no canvas) still lazy-loads its body, so wait for real
@@ -158,10 +159,7 @@ async function run(room, width, height) {
   fs.writeFileSync(path.join(OUT, "results.json"), JSON.stringify(results, null, 2));
   const failed = results.filter(
     (r) =>
-      r.error ||
-      r.assetFailures?.length ||
-      r.errors?.length ||
-      (r.canvases === 0 && r.text <= 200),
+      r.error || r.assetFailures?.length || r.errors?.length || (r.canvases === 0 && r.text <= 200),
   );
   console.log(`\n=== ${results.length - failed.length}/${results.length} PASS ===`);
   process.exit(failed.length ? 1 : 0);

@@ -16,16 +16,26 @@ fs.mkdirSync(OUT, { recursive: true });
 
 (async () => {
   const browser = await chromium.launch({
-    executablePath: EXE, headless: false,
-    args: ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu", "--disable-software-rasterizer"],
+    executablePath: EXE,
+    headless: false,
+    args: [
+      "--no-sandbox",
+      "--disable-dev-shm-usage",
+      "--disable-gpu",
+      "--disable-software-rasterizer",
+    ],
   });
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   const errs = [];
   page.on("pageerror", (e) => errs.push(String(e).slice(0, 200)));
-  page.on("console", (m) => { if (m.type() === "error") errs.push("C:" + m.text().slice(0, 160)); });
+  page.on("console", (m) => {
+    if (m.type() === "error") errs.push("C:" + m.text().slice(0, 160));
+  });
 
   await page.goto(URL, { waitUntil: "domcontentloaded" });
-  await page.waitForSelector("[data-testid='radarmusic-universe-stage']", { timeout: 25000 }).catch(() => {});
+  await page
+    .waitForSelector("[data-testid='radarmusic-universe-stage']", { timeout: 25000 })
+    .catch(() => {});
   await page.waitForTimeout(4000);
 
   const info = await page.evaluate(() => {
@@ -37,7 +47,14 @@ fs.mkdirSync(OUT, { recursive: true });
     return {
       stagePresent: !!stage,
       stageText: stage ? stage.textContent.trim().slice(0, 200) : null,
-      cardRect: r ? { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) } : null,
+      cardRect: r
+        ? {
+            x: Math.round(r.x),
+            y: Math.round(r.y),
+            w: Math.round(r.width),
+            h: Math.round(r.height),
+          }
+        : null,
       cardOpacity: cs ? cs.opacity : null,
       cardVisibility: cs ? cs.visibility : null,
       cardDisplay: cs ? cs.display : null,
@@ -59,17 +76,26 @@ fs.mkdirSync(OUT, { recursive: true });
     img.src = "data:image/png;base64," + b64;
     await img.decode();
     const cv = document.createElement("canvas");
-    cv.width = img.width; cv.height = img.height;
+    cv.width = img.width;
+    cv.height = img.height;
     const c = cv.getContext("2d");
     c.drawImage(img, 0, 0);
     const d = c.getImageData(0, 0, cv.width, cv.height).data;
-    let nb = 0, sum = 0, mx = 0;
+    let nb = 0,
+      sum = 0,
+      mx = 0;
     for (let i = 0; i < d.length; i += 4) {
       const l = 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
-      sum += l; if (l > mx) mx = l; if (l > 6) nb++;
+      sum += l;
+      if (l > mx) mx = l;
+      if (l > 6) nb++;
     }
     const t = d.length / 4;
-    return { nonBlackPct: +((nb / t) * 100).toFixed(2), meanLuma: +(sum / t).toFixed(2), maxLuma: +mx.toFixed(0) };
+    return {
+      nonBlackPct: +((nb / t) * 100).toFixed(2),
+      meanLuma: +(sum / t).toFixed(2),
+      maxLuma: +mx.toFixed(0),
+    };
   }, shot.toString("base64"));
 
   console.log("NO-WEBGL PATH");

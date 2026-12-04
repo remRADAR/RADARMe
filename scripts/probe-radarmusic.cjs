@@ -1,7 +1,8 @@
 const { chromium } = require("playwright");
 (async () => {
   const b = await chromium.launch({
-    executablePath: "/root/.cache/ms-playwright/chromium_headless_shell-1181/chrome-linux/headless_shell",
+    executablePath:
+      "/root/.cache/ms-playwright/chromium_headless_shell-1181/chrome-linux/headless_shell",
     args: ["--no-sandbox", "--disable-dev-shm-usage", "--use-gl=swiftshader"],
   });
   const p = await b.newPage({ viewport: { width: 1280, height: 800 } });
@@ -19,7 +20,12 @@ const { chromium } = require("playwright");
       starText: stars.map((s) => s.textContent.trim().slice(0, 30)),
       starRects: stars.map((s) => {
         const r = s.getBoundingClientRect();
-        return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) };
+        return {
+          x: Math.round(r.x),
+          y: Math.round(r.y),
+          w: Math.round(r.width),
+          h: Math.round(r.height),
+        };
       }),
       stageHtml: (document.querySelector(".room-page__stage")?.innerHTML ?? "").slice(0, 300),
       bodyBg: getComputedStyle(document.body).backgroundColor,

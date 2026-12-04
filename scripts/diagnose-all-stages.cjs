@@ -27,8 +27,7 @@ const fs = require("fs");
 const path = require("path");
 const { spawnSync } = require("child_process");
 
-const EXE =
-  process.env.CHROME_PATH || "/root/.agent-browser/browsers/chrome-157.0.8103.50/chrome";
+const EXE = process.env.CHROME_PATH || "/root/.agent-browser/browsers/chrome-157.0.8103.50/chrome";
 const BASE = process.env.BASE_URL || "http://127.0.0.1:3000";
 const OUT = "/workspace/checks/v5/stages";
 fs.mkdirSync(OUT, { recursive: true });
@@ -173,7 +172,9 @@ async function pixelStats(page, buf, box) {
       const c = cv.getContext("2d");
       c.drawImage(img, x, y, w, h, 0, 0, w, h);
       const d = c.getImageData(0, 0, w, h).data;
-      let nb = 0, sum = 0, mx = 0;
+      let nb = 0,
+        sum = 0,
+        mx = 0;
       for (let i = 0; i < d.length; i += 4) {
         const l = 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
         sum += l;
@@ -278,7 +279,11 @@ async function inspect(page, stage) {
       // and deliberately lost, so it is excluded.
       const live = (window.__allCtx || []).filter((e) => {
         if (!e.canvas || !document.contains(e.canvas)) return false;
-        try { if (e.ctx.isContextLost && e.ctx.isContextLost()) return false; } catch (err) { return false; }
+        try {
+          if (e.ctx.isContextLost && e.ctx.isContextLost()) return false;
+        } catch (err) {
+          return false;
+        }
         const r = e.canvas.getBoundingClientRect();
         return r.width > 0 && r.height > 0;
       });
@@ -287,7 +292,11 @@ async function inspect(page, stage) {
       const gl = chosen ? chosen.ctx : null;
       let lost = null;
       if (gl && typeof gl.isContextLost === "function") {
-        try { lost = gl.isContextLost(); } catch (e) { lost = "err"; }
+        try {
+          lost = gl.isContextLost();
+        } catch (e) {
+          lost = "err";
+        }
       }
       const r = canvas ? canvas.getBoundingClientRect() : null;
       return {
@@ -343,8 +352,7 @@ async function runOne(key, width, nowebgl) {
 
   try {
     await page.goto(BASE + stage.route, { waitUntil: "domcontentloaded", timeout: 40000 });
-    if (stage.openWing)
-      await openWing(page, nowebgl ? stage.fallback : stage.stage);
+    if (stage.openWing) await openWing(page, nowebgl ? stage.fallback : stage.stage);
     await page.waitForSelector(stage.mount, { timeout: 30000 }).catch(() => {});
     await page.waitForTimeout(stage.settle);
 
@@ -499,14 +507,18 @@ if (args.includes("--all")) {
         );
       }
     } else {
-      console.log(`ERROR ${c.key}@${c.w}${c.nowebgl ? " nowebgl" : ""} | ${(r.stderr || "").split("\n").slice(-3).join(" ").slice(0, 200)}`);
+      console.log(
+        `ERROR ${c.key}@${c.w}${c.nowebgl ? " nowebgl" : ""} | ${(r.stderr || "").split("\n").slice(-3).join(" ").slice(0, 200)}`,
+      );
     }
   }
   fs.writeFileSync(path.join(OUT, "results.json"), JSON.stringify(results, null, 2));
   const w = results.filter((r) => r.mode === "webgl");
   const n = results.filter((r) => r.mode === "nowebgl");
   console.log(`\n=== WEBGL PATH: ${w.filter((r) => r.pass).length}/${w.length} PASS ===`);
-  console.log(`=== NO-WEBGL: ${n.filter((r) => r.fallbackVisible).length}/${n.length} fallbacks visible ===`);
+  console.log(
+    `=== NO-WEBGL: ${n.filter((r) => r.fallbackVisible).length}/${n.length} fallbacks visible ===`,
+  );
   process.exit(0);
 }
 
@@ -515,7 +527,11 @@ const width = parseInt(getArg("width") || "1280", 10);
 const nowebgl = args.includes("--nowebgl");
 
 if (!stageKey || !STAGES[stageKey]) {
-  console.error("usage: --stage=<" + Object.keys(STAGES).join("|") + "> --width=1280 [--nowebgl] | --all | --list");
+  console.error(
+    "usage: --stage=<" +
+      Object.keys(STAGES).join("|") +
+      "> --width=1280 [--nowebgl] | --all | --list",
+  );
   process.exit(2);
 }
 
@@ -525,6 +541,15 @@ runOne(stageKey, width, nowebgl)
     process.exit(0);
   })
   .catch((e) => {
-    console.log("RESULT " + JSON.stringify({ mode: nowebgl ? "nowebgl" : "webgl", stage: STAGES[stageKey].name, viewport: `${width}`, pass: false, error: String(e).slice(0, 300) }));
+    console.log(
+      "RESULT " +
+        JSON.stringify({
+          mode: nowebgl ? "nowebgl" : "webgl",
+          stage: STAGES[stageKey].name,
+          viewport: `${width}`,
+          pass: false,
+          error: String(e).slice(0, 300),
+        }),
+    );
     process.exit(0);
   });

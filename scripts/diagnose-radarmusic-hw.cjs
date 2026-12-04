@@ -49,33 +49,52 @@ async function pixelStats(page, buf) {
     img.src = "data:image/png;base64," + b64;
     await img.decode();
     const cv = document.createElement("canvas");
-    cv.width = img.width; cv.height = img.height;
+    cv.width = img.width;
+    cv.height = img.height;
     const c = cv.getContext("2d");
     c.drawImage(img, 0, 0);
     const d = c.getImageData(0, 0, cv.width, cv.height).data;
-    let nb = 0, sum = 0, mx = 0;
+    let nb = 0,
+      sum = 0,
+      mx = 0;
     for (let i = 0; i < d.length; i += 4) {
       const l = 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
-      sum += l; if (l > mx) mx = l; if (l > 6) nb++;
+      sum += l;
+      if (l > mx) mx = l;
+      if (l > 6) nb++;
     }
     const t = d.length / 4;
-    return { nonBlackPct: +((nb / t) * 100).toFixed(2), meanLuma: +(sum / t).toFixed(2), maxLuma: +mx.toFixed(0) };
+    return {
+      nonBlackPct: +((nb / t) * 100).toFixed(2),
+      meanLuma: +(sum / t).toFixed(2),
+      maxLuma: +mx.toFixed(0),
+    };
   }, buf.toString("base64"));
 }
 
 (async () => {
   const browser = await chromium.launch({
-    executablePath: EXE, headless: false,
-    args: ["--no-sandbox", "--disable-dev-shm-usage", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
+    executablePath: EXE,
+    headless: false,
+    args: [
+      "--no-sandbox",
+      "--disable-dev-shm-usage",
+      "--use-angle=swiftshader",
+      "--enable-unsafe-swiftshader",
+    ],
   });
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   const errs = [];
   page.on("pageerror", (e) => errs.push(String(e).slice(0, 200)));
-  page.on("console", (m) => { if (m.type() === "error") errs.push("C:" + m.text().slice(0, 200)); });
+  page.on("console", (m) => {
+    if (m.type() === "error") errs.push("C:" + m.text().slice(0, 200));
+  });
   await page.addInitScript(SPOOF);
 
   await page.goto(URL, { waitUntil: "domcontentloaded" });
-  await page.waitForSelector("[data-testid='radarmusic-universe-stage']", { timeout: 25000 }).catch(() => {});
+  await page
+    .waitForSelector("[data-testid='radarmusic-universe-stage']", { timeout: 25000 })
+    .catch(() => {});
   await page.waitForTimeout(2500);
 
   const t1 = await page.evaluate(() => window.__rafCount);
@@ -97,27 +116,44 @@ async function pixelStats(page, buf) {
       rendererSeen: dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : null,
       canvas: c ? { w: c.width, h: c.height, cw: c.clientWidth, ch: c.clientHeight } : null,
       stars: document.querySelectorAll("[data-testid^='galaxy-star-']").length,
-      fallback: !!document.querySelector("[data-testid='radarmusic-universe-stage']")?.textContent?.includes("Unable to initialize"),
+      fallback: !!document
+        .querySelector("[data-testid='radarmusic-universe-stage']")
+        ?.textContent?.includes("Unable to initialize"),
     };
   });
 
-  const diff = await page.evaluate(async ([a, b]) => {
-    const load = (s) => new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.src = "data:image/png;base64," + s; });
-    const [ia, ib] = await Promise.all([load(a), load(b)]);
-    const cv = document.createElement("canvas");
-    cv.width = ia.width; cv.height = ia.height;
-    const c = cv.getContext("2d");
-    c.drawImage(ia, 0, 0);
-    const da = c.getImageData(0, 0, cv.width, cv.height).data;
-    c.clearRect(0, 0, cv.width, cv.height);
-    c.drawImage(ib, 0, 0);
-    const db = c.getImageData(0, 0, cv.width, cv.height).data;
-    let changed = 0;
-    for (let i = 0; i < da.length; i += 4) {
-      if (Math.abs(da[i] - db[i]) + Math.abs(da[i + 1] - db[i + 1]) + Math.abs(da[i + 2] - db[i + 2]) > 6) changed++;
-    }
-    return { changedPct: +((changed / (da.length / 4)) * 100).toFixed(2) };
-  }, [shot1.toString("base64"), shot2.toString("base64")]);
+  const diff = await page.evaluate(
+    async ([a, b]) => {
+      const load = (s) =>
+        new Promise((res) => {
+          const i = new Image();
+          i.onload = () => res(i);
+          i.src = "data:image/png;base64," + s;
+        });
+      const [ia, ib] = await Promise.all([load(a), load(b)]);
+      const cv = document.createElement("canvas");
+      cv.width = ia.width;
+      cv.height = ia.height;
+      const c = cv.getContext("2d");
+      c.drawImage(ia, 0, 0);
+      const da = c.getImageData(0, 0, cv.width, cv.height).data;
+      c.clearRect(0, 0, cv.width, cv.height);
+      c.drawImage(ib, 0, 0);
+      const db = c.getImageData(0, 0, cv.width, cv.height).data;
+      let changed = 0;
+      for (let i = 0; i < da.length; i += 4) {
+        if (
+          Math.abs(da[i] - db[i]) +
+            Math.abs(da[i + 1] - db[i + 1]) +
+            Math.abs(da[i + 2] - db[i + 2]) >
+          6
+        )
+          changed++;
+      }
+      return { changedPct: +((changed / (da.length / 4)) * 100).toFixed(2) };
+    },
+    [shot1.toString("base64"), shot2.toString("base64")],
+  );
 
   console.log("HARDWARE-BRANCH TEST");
   console.log("  renderer seen by app :", info.rendererSeen);

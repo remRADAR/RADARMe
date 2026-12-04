@@ -58,10 +58,13 @@ async function measure(stage, width, height) {
 
   await page.goto(`${BASE}${stage.path}`, { waitUntil: "domcontentloaded", timeout: 60000 });
   await page
-    .waitForFunction(() => {
-      const c = document.querySelector("canvas");
-      return !!c && c.width > 0 && c.height > 0;
-    }, { timeout: 30000 })
+    .waitForFunction(
+      () => {
+        const c = document.querySelector("canvas");
+        return !!c && c.width > 0 && c.height > 0;
+      },
+      { timeout: 30000 },
+    )
     .catch(() => {});
   await page.waitForTimeout(3000);
 
@@ -75,12 +78,19 @@ async function measure(stage, width, height) {
     if (!gl) return { error: "no WebGL context on the stage canvas" };
 
     const dbg = gl.getExtension("WEBGL_debug_renderer_info");
-    const renderer = dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+    const renderer = dbg
+      ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)
+      : gl.getParameter(gl.RENDERER);
     const vendor = dbg ? gl.getParameter(dbg.UNMASKED_VENDOR_WEBGL) : gl.getParameter(gl.VENDOR);
 
     // Count real draw calls over a frame window.
     let draws = 0;
-    for (const fn of ["drawArrays", "drawElements", "drawArraysInstanced", "drawElementsInstanced"]) {
+    for (const fn of [
+      "drawArrays",
+      "drawElements",
+      "drawArraysInstanced",
+      "drawElementsInstanced",
+    ]) {
       const orig = gl[fn];
       if (typeof orig === "function") {
         gl[fn] = function (...a) {
