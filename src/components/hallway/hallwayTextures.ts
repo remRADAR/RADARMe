@@ -293,6 +293,18 @@ export function createSigilTexture(maxAnisotropy: number): THREE.CanvasTexture {
 /* Door signage                                                        */
 /* ------------------------------------------------------------------ */
 
+/**
+ * Door signage.
+ *
+ * BLACK AND WHITE — deliberately.
+ * ------------------------------
+ * The tags on the doors at the first passage (into the reader hall / reader
+ * store especially) were colour-coded per room and read like buttons. A door
+ * in this building is architecture, not a UI chip: the plaque is now a
+ * monochrome enamel sign — hairline rules, wide-tracked mono for the index,
+ * condensed display for the room name, and the room's subtitle in serif.
+ * No hue anywhere, in either theme.
+ */
 export function createDoorSignTexture(
   door: SceneDoor,
   isDark: boolean,
@@ -305,43 +317,60 @@ export function createDoorSignTexture(
   canvas.height = h;
   const ctx = canvas.getContext("2d")!;
 
-  const accent = !isDark && door.accentHex.toUpperCase() === "#FFFFFF" ? "#18181b" : door.accentHex;
+  // Pure ink on pure paper (inverted at night). No accent, ever.
+  const paper = isDark ? "#000000" : "#ffffff";
+  const ink = isDark ? "#ffffff" : "#000000";
+  const hairline = isDark ? "rgba(255,255,255,0.55)" : "rgba(0,0,0,0.55)";
+  const muted = isDark ? "rgba(255,255,255,0.6)" : "rgba(0,0,0,0.6)";
 
-  const bg = ctx.createLinearGradient(0, 0, 0, h);
-  bg.addColorStop(0, isDark ? "#15161d" : "#221e1b");
-  bg.addColorStop(1, isDark ? "#0b0c11" : "#151311");
-  ctx.fillStyle = bg;
+  ctx.fillStyle = paper;
   ctx.fillRect(0, 0, w, h);
 
-  ctx.strokeStyle = isDark ? accent : "#d6b26e";
-  ctx.lineWidth = 4;
-  ctx.strokeRect(7, 7, w - 14, h - 14);
+  // Outer rule + inner hairline: an enamel plate, not a rectangle.
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 3;
+  ctx.strokeRect(10, 10, w - 20, h - 20);
+  ctx.strokeStyle = hairline;
+  ctx.lineWidth = 1;
+  ctx.strokeRect(18, 18, w - 36, h - 36);
 
-  ctx.fillStyle = isDark ? accent : "#d6b26e";
-  ctx.font = '500 20px "DM Mono", monospace';
+  // Index line — wide tracking, small caps feel.
+  ctx.fillStyle = ink;
+  ctx.font = '500 17px "DM Mono", monospace';
   const tag = door.isExit
-    ? "EXIT · LEAVES RADARME"
+    ? "EXIT  ·  LEAVES RADARME"
     : door.isWing
-      ? `WING ${door.number} · TWO DOORS`
-      : `ROOM ${door.number} · DIRECT ENTRY`;
-  ctx.fillText(tag, 30, 46);
+      ? `WING  ${door.number}  ·  TWO DOORS`
+      : `ROOM  ${door.number}  ·  DIRECT ENTRY`;
+  ctx.fillText(tag, 34, 56);
 
+  // Hairline under the index.
+  ctx.strokeStyle = hairline;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(34, 70);
+  ctx.lineTo(w - 34, 70);
+  ctx.stroke();
+
+  // Room name — condensed display, tight leading.
   const lines = door.signLabel.split("\n");
-  ctx.fillStyle = "#ffffff";
-  ctx.font = '600 44px "Oswald", "Archivo", sans-serif';
-  ctx.fillText(lines[0].toUpperCase(), 30, 108, w - 60);
+  ctx.fillStyle = ink;
+  ctx.font = '600 46px "Oswald", "Archivo", sans-serif';
+  ctx.fillText(lines[0].toUpperCase(), 34, 122, w - 68);
   if (lines[1]) {
-    ctx.font = '600 30px "Oswald", "Archivo", sans-serif';
-    ctx.fillText(lines[1].toUpperCase(), 30, 146, w - 60);
+    ctx.font = '500 28px "Oswald", "Archivo", sans-serif';
+    ctx.fillText(lines[1].toUpperCase(), 34, 156, w - 68);
   }
 
-  ctx.fillStyle = "rgba(255,255,255,0.78)";
-  ctx.font = '400 20px "Newsreader", Georgia, serif';
-  ctx.fillText(door.subtitle, 30, 190, w - 60);
+  // Subtitle — serif, muted ink.
+  ctx.fillStyle = muted;
+  ctx.font = '400 19px "Newsreader", Georgia, serif';
+  ctx.fillText(door.subtitle, 34, 192, w - 68);
 
-  ctx.fillStyle = isDark ? accent : "#d6b26e";
-  ctx.font = '500 18px "DM Mono", monospace';
-  ctx.fillText(door.isExit ? "CLICK TO LEAVE →" : "CLICK TO ENTER →", 30, 226);
+  // Action — mono, aligned to the base rule.
+  ctx.fillStyle = ink;
+  ctx.font = '500 15px "DM Mono", monospace';
+  ctx.fillText(door.isExit ? "PUSH TO LEAVE  →" : "PUSH TO ENTER  →", 34, 224);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;

@@ -117,7 +117,23 @@ export function getLookBackPose(th: number, isPortraitSmall: boolean): CameraPos
   };
 }
 
-/** Shortest signed angular delta in [-PI, PI] from `from` to `to`. */
+/**
+ * Wrap an angle into (-π, π].
+ *
+ * The hallway is a closed ring: walking past the last door must continue into
+ * the first, not unwind a growing multiple of 2π. Every angle that leaves this
+ * module is wrapped, so `currentTh` can never drift far from the ring and the
+ * character can never "break" at the seam.
+ */
+export function wrapAngle(angle: number): number {
+  const twoPi = Math.PI * 2;
+  let a = ((((angle + Math.PI) % twoPi) + twoPi) % twoPi) - Math.PI;
+  // Map -π to +π so the seam is single-valued.
+  if (a <= -Math.PI + 1e-9) a = Math.PI;
+  return a;
+}
+
+/** Shortest signed delta from `from` to `to`, in (-π, π]. */
 export function shortestAngleDelta(from: number, to: number): number {
   const twoPi = Math.PI * 2;
   let diff = (((to - from) % twoPi) + twoPi) % twoPi;
@@ -149,14 +165,16 @@ export function stepToAdjacentAngle(current: number, angles: number[], direction
   if (direction === 1) {
     // Forward = increasing angle.
     for (const a of sorted) {
-      if (shortestAngleDelta(current, a) > eps) return a;
+      if (shortestAngleDelta(current, a) > eps) return wrapAngle(a);
     }
-    return sorted[0] + Math.PI * 2;
+    // Wrap around the ring to the first door — wrapped, never 2π past it.
+    return wrapAngle(sorted[0]);
   }
   for (let i = sorted.length - 1; i >= 0; i--) {
-    if (shortestAngleDelta(current, sorted[i]) < -eps) return sorted[i];
+    if (shortestAngleDelta(current, sorted[i]) < -eps) return wrapAngle(sorted[i]);
   }
-  return sorted[sorted.length - 1] - Math.PI * 2;
+  // Wrap backwards around the ring to the last door.
+  return wrapAngle(sorted[sorted.length - 1]);
 }
 
 /** Exponential follow damping with time constant `tau` (seconds). */
@@ -164,6 +182,21 @@ export function dampValue(current: number, target: number, dt: number, tau = 0.2
   if (dt <= 0) return current;
   const alpha = 1 - Math.exp(-dt / tau);
   return current + (target - current) * alpha;
+}
+
+/**
+ * Angle-aware damping.
+ *
+ * Damping `current` toward `target` as plain numbers is the hallway's worst
+ * "break": across the ±π seam the shortest way round is through the seam, not
+ * through zero. Walking from the last door to the first would spin the
+ * character the long way round the entire hall. This damps along the SHORTEST
+ * arc and re-wraps, so the turn is always the one the visitor asked for.
+ */
+export function dampAngle(current: number, target: number, dt: number, tau = 0.14): number {
+  if (dt <= 0) return current;
+  const alpha = 1 - Math.exp(-dt / tau);
+  return wrapAngle(current + shortestAngleDelta(current, target) * alpha);
 }
 
 export function easeQuadOut(t: number): number {

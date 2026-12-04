@@ -3,6 +3,8 @@ import * as THREE from "three";
 import { ArrowUpRight } from "lucide-react";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { ROOMS } from "@/config/environment";
+import { actionState } from "@/lib/roomActions";
+import { useAuth } from "@/lib/auth";
 import {
   CELESTIAL_WAYPOINTS,
   generateStarCatalog,
@@ -13,6 +15,21 @@ import {
 import { createLunarUniverseTextures } from "./universeTextures";
 
 const radarmusicRoom = ROOMS.radarmusic;
+void radarmusicRoom;
+
+/**
+ * The stars ARE this room's destinations.
+ *
+ * Each waypoint id is the id of a destination the registry already declares
+ * for Room 02, so the star's target and its availability come from the
+ * registry rather than from a second hardcoded list. A star whose destination
+ * is `pending` (or needs a sign-in) is not a live link — the same rule the
+ * Room Shell's action bar applies, applied here because this room renders its
+ * own furniture.
+ */
+function resolveStarDestination(waypointId: string) {
+  return radarmusicRoom.destinations.find((d) => d.id === waypointId) ?? null;
+}
 
 const _projVec = new THREE.Vector3();
 
@@ -35,6 +52,37 @@ function detectSoftwareWebGL(): boolean {
 function baseCameraZ(width: number, height: number): number {
   const aspect = width / Math.max(1, height);
   return aspect < 0.78 ? 14.6 : 10.6;
+}
+
+/**
+ * The star itself — a pinpoint locked onto the 3D coordinate.
+ *
+ * Extracted so the live and unavailable branches render the identical mark:
+ * the universe's look must not change with a destination's status.
+ */
+function StarCore({ isActive }: { isActive: boolean }) {
+  return (
+    <span
+      className={`rounded-full transition-all ${
+        isActive
+          ? "h-2 w-2 bg-white opacity-100 shadow-[0_0_14px_4px_rgba(191,219,254,0.85)]"
+          : "h-1.5 w-1.5 bg-white/90 opacity-70 shadow-[0_0_8px_2px_rgba(255,255,255,0.4)] group-hover:opacity-100"
+      }`}
+    />
+  );
+}
+
+/** The title, as a coordinate label on the star — the universe's only text. */
+function StarLabel({ isActive, children }: { isActive: boolean; children: React.ReactNode }) {
+  return (
+    <span
+      className={`whitespace-nowrap font-mono text-[10px] uppercase tracking-[0.22em] transition-colors ${
+        isActive ? "text-white" : "text-white/60 group-hover:text-white/90"
+      }`}
+    >
+      {children}
+    </span>
+  );
 }
 
 export function RadarMusicUniverseStage() {
@@ -76,6 +124,8 @@ export function RadarMusicUniverseStage() {
 }
 
 function RadarMusicUniverseCanvas() {
+  const { session } = useAuth();
+  const signedIn = !!session;
   const mountRef = useRef<HTMLDivElement | null>(null);
   const waypointElRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const [activeStarId, setActiveStarId] = useState<string>(CELESTIAL_WAYPOINTS[0].id);
@@ -298,8 +348,8 @@ function RadarMusicUniverseCanvas() {
         if (!el || !worldPos) continue;
         _projVec.copy(worldPos).project(camera);
         const screen = ndcToSafeScreen(_projVec.x, _projVec.y, _projVec.z, vw, vh);
-        // Align the pinpoint star core (12px from top) directly with the 3D star coordinates
-        el.style.transform = `translate3d(${screen.xPx.toFixed(1)}px, ${screen.yPx.toFixed(1)}px, 0) translate(-50%, -50%)`;
+        // Anchor the star core (not the label) on the projected coordinate.
+        el.style.transform = `translate3d(${screen.xPx.toFixed(1)}px, ${screen.yPx.toFixed(1)}px, 0) translate(-50%, -6px)`;
         el.style.opacity = screen.visible ? "1" : "0";
         el.style.pointerEvents = screen.visible ? "auto" : "none";
 
@@ -490,20 +540,21 @@ function RadarMusicUniverseCanvas() {
         data-testid="radarmusic-galaxy-canvas"
       />
 
-      {/* Minimal Top-Center Title (strictly clear of top-left Mochi & top-right Audio/Menu on both mobile & desktop) */}
-      <header className="pointer-events-none fixed inset-x-0 top-[68px] z-10 flex flex-col items-center px-4 text-center sm:top-5 sm:px-56">
-        <p className="font-mono text-[10px] uppercase tracking-[0.28em] text-sky-200/75">
-          Room {radarmusicRoom.number} · Parallel Universe
-        </p>
-        <h1 className="mt-0.5 font-display text-lg font-semibold tracking-tight text-white/95 sm:text-2xl">
-          RADARMusic Galaxy
-        </h1>
-      </header>
+      {/*
+        NO WRITE-UPS.
+        The universe carries no title block, no room label, no description.
+        The only text on the page is the four destination titles, and they sit
+        ON their stars as coordinates — not in a header, not in a console.
+      */}
 
-      {/* Five Real Celestial Star Waypoints projected directly onto WebGL star coordinates */}
+      {/* Four Real Celestial Star Waypoints projected directly onto WebGL star coordinates */}
       <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden">
         {CELESTIAL_WAYPOINTS.map((star) => {
           const isActive = activeStar.id === star.id;
+          const dest = resolveStarDestination(star.id);
+          const state = dest ? actionState(dest, signedIn) : "pending";
+          const href = dest?.externalUrl ?? dest?.to ?? star.href;
+          const isLive = state === "live" || state === "foundation";
           return (
             <div
               key={star.id}
@@ -516,25 +567,42 @@ function RadarMusicUniverseCanvas() {
                 opacity: 0,
               }}
             >
-              <a
-                href={star.href}
-                target="_blank"
-                rel="noopener noreferrer"
-                onMouseEnter={() => handleSelectStar(star.id)}
-                onFocus={() => handleSelectStar(star.id)}
-                aria-label={`${star.label} — ${star.subtitle}`}
-                data-testid={`galaxy-star-${star.id}`}
-                className="group grid h-6 w-6 place-items-center rounded-full transition-transform duration-200 hover:scale-110 focus-visible:scale-110"
-              >
-                {/* Tiny optical pinpoint locked onto the 3D star — no buttons, no labels */}
+              {isLive ? (
+                <a
+                  href={href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onMouseEnter={() => handleSelectStar(star.id)}
+                  onFocus={() => handleSelectStar(star.id)}
+                  aria-label={
+                    dest?.description ? `${star.label} — ${dest.description}` : star.label
+                  }
+                  data-testid={`galaxy-star-${star.id}`}
+                  data-star-state={state}
+                  className="group flex flex-col items-center gap-1.5 transition-transform duration-200 hover:scale-105 focus-visible:scale-105"
+                >
+                  <StarCore isActive={isActive} />
+                  <StarLabel isActive={isActive}>{star.label}</StarLabel>
+                </a>
+              ) : (
+                /*
+                 * A star whose destination is not available is not a link.
+                 * It keeps its coordinate and its title — the universe's only
+                 * text — but it cannot be clicked, and the reason is its
+                 * accessible name.
+                 */
                 <span
-                  className={`rounded-full transition-all ${
-                    isActive
-                      ? "h-2 w-2 bg-white opacity-100 shadow-[0_0_14px_4px_rgba(191,219,254,0.85)]"
-                      : "h-1.5 w-1.5 bg-white/90 opacity-70 shadow-[0_0_8px_2px_rgba(255,255,255,0.4)] group-hover:opacity-100"
-                  }`}
-                />
-              </a>
+                  onMouseEnter={() => handleSelectStar(star.id)}
+                  aria-label={`${star.label} — not available${dest?.note ? `: ${dest.note}` : ""}`}
+                  aria-disabled="true"
+                  data-testid={`galaxy-star-${star.id}`}
+                  data-star-state={state}
+                  className="flex cursor-not-allowed flex-col items-center gap-1.5 opacity-45"
+                >
+                  <StarCore isActive={false} />
+                  <StarLabel isActive={false}>{star.label}</StarLabel>
+                </span>
+              )}
             </div>
           );
         })}
@@ -545,7 +613,7 @@ function RadarMusicUniverseCanvas() {
         href={activeStar.href}
         target="_blank"
         rel="noopener noreferrer"
-        aria-label={`Open ${activeStar.label} — ${activeStar.subtitle}`}
+        aria-label={`Open ${activeStar.label}`}
         data-testid="radarmusic-universe-emblem"
         className="pointer-events-auto fixed bottom-[148px] left-3 z-10 sm:bottom-5 sm:left-5"
       >

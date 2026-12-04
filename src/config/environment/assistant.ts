@@ -28,6 +28,7 @@ export const ASSISTANT: AssistantLayerConfig = {
     "distribution",
     "motherland",
     "radarroom",
+    "reader",
     "exit",
   ],
   dismissible: true,

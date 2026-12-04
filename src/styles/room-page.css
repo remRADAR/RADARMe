@@ -1,0 +1,457 @@
+/**
+ * RADARMe — Room Shell (RoomPage)
+ * ==============================
+ *
+ * The shell that every room route renders. It is a *place*, not a page: the
+ * room's 3D body fills the viewport, and the room's works and actions sit on a
+ * sheet docked over the lower part of it.
+ *
+ * The bottom HUD band is the same one the room sheets use: the frame's fixed
+ * controls (the floating emblem and the HALLWAY | MAP switch) live there, so
+ * the sheet's scroll viewport ends above them and can never be covered.
+ */
+
+.room-page {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  overflow: hidden;
+  --room-hud-band: calc(max(18px, env(safe-area-inset-bottom)) + 66px);
+  --room-sheet-top: clamp(38%, 42vh, 52%);
+}
+
+/* ---------------------------------------------------------------- */
+/* Stage — the room's body                                          */
+/* ---------------------------------------------------------------- */
+
+.room-page__stage {
+  position: absolute;
+  /*
+   * The stage occupies only the part of the room the sheet does not cover.
+   *
+   * Every room stage is written as `fixed inset-0` and centres its content at
+   * 50% of its box. Left at `inset: 0`, that box was the whole viewport, so the
+   * stage's content sat at 50% of the screen — directly behind the sheet, which
+   * starts at 42%. The visible upper band was empty and the room read as a
+   * black void above a sheet.
+   *
+   * `transform` makes this element the containing block for its `fixed`
+   * descendants, so `inset-0` now resolves to this band instead of the
+   * viewport, and the stage's own centring lands in the visible area.
+   */
+  inset: 0 0 auto 0;
+  height: var(--room-sheet-top);
+  z-index: 0;
+  transform: translateZ(0);
+  overflow: hidden;
+  /*
+   * The stage keeps its own pointer events: its hotspots are real controls in
+   * the upper part of the room. The sheet sits above it and takes the lower
+   * part, so a click always lands on whichever layer is actually visible.
+   */
+}
+
+.room-page__stage > * {
+  width: 100%;
+  height: 100%;
+}
+
+.room-page__stage-skeleton {
+  width: 100%;
+  height: 100%;
+  background:
+    radial-gradient(120% 80% at 50% 0%, rgba(255, 255, 255, 0.06), transparent 60%),
+    linear-gradient(to bottom, #0a0b10, #06070b);
+}
+
+.light .room-page__stage-skeleton {
+  background:
+    radial-gradient(120% 80% at 50% 0%, rgba(0, 0, 0, 0.05), transparent 60%),
+    linear-gradient(to bottom, #fbfaf7, #f4f3f0);
+}
+
+/*
+ * A room whose body is a dark scene in BOTH themes.
+ *
+ * The skeleton is what the user stares at while the lazy stage chunk loads.
+ * For the RADARMusic universe and the MotherLand lakeside, following the app
+ * theme meant a light-theme user got a full-screen WHITE panel for the whole
+ * chunk load, then a hard snap to a black sky. The skeleton now matches the
+ * room, not the theme.
+ *
+ * `[data-tone="dark"]` is set by RoomPage's `stageTone` prop, and the
+ * `:is(.light, .dark)` prefix gives it the specificity to beat the `.light`
+ * rule above without an `!important`.
+ */
+.room-page__stage-skeleton[data-tone="dark"],
+:is(.light, .dark) .room-page__stage-skeleton[data-tone="dark"] {
+  background:
+    radial-gradient(120% 80% at 50% 0%, rgba(255, 255, 255, 0.06), transparent 60%),
+    linear-gradient(to bottom, #0a0b10, #06070b);
+}
+
+/* ---------------------------------------------------------------- */
+/* Sheet — the room's works and actions                             */
+/* ---------------------------------------------------------------- */
+
+.room-page__sheet {
+  position: absolute;
+  inset: var(--room-sheet-top) 0 0 0;
+  z-index: 2;
+  /*
+   * The entrance is a CSS animation, not a JS-gated opacity.
+   *
+   * The previous build started the sheet at `opacity: 0` and added an
+   * `is-mounted` class from a `requestAnimationFrame`. That made the room's
+   * visibility depend on hydration: until React had mounted and the frame had
+   * fired, the room was literally invisible — measured at ~5s on a cold load,
+   * and indefinitely in a throttled tab. A CSS animation starts with the
+   * element, so the room is visible from the first paint and still arrives.
+   */
+  animation: room-sheet-in 560ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  /*
+   * Opaque, with a soft top edge so the room's light still reads above it.
+   * A translucent sheet let the stage's own lettering ghost through the text.
+   */
+  background: linear-gradient(
+    to bottom,
+    rgba(6, 7, 11, 0) 0,
+    rgba(6, 7, 11, 0.92) 34px,
+    #06070b 96px,
+    #06070b 100%
+  );
+}
+
+@keyframes room-sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.light .room-page__sheet {
+  background: linear-gradient(
+    to bottom,
+    rgba(250, 249, 246, 0) 0,
+    rgba(250, 249, 246, 0.94) 34px,
+    #faf9f6 96px,
+    #faf9f6 100%
+  );
+}
+
+/* ---------------------------------------------------------------- */
+/* Page variant — a room whose own content IS the space             */
+/* ---------------------------------------------------------------- */
+
+.room-page--page .room-page__sheet {
+  inset: 0;
+  background: linear-gradient(to bottom, #0a0b10 0%, #080910 22%, #06070b 55%, #06070b 100%);
+}
+
+.light .room-page--page .room-page__sheet {
+  background: linear-gradient(to bottom, #fbfaf7 0%, #faf9f6 22%, #faf9f6 55%, #faf9f6 100%);
+}
+
+.room-page--page .room-page__scroll {
+  padding-top: calc(env(safe-area-inset-top) + 84px);
+}
+
+/* ---------------------------------------------------------------- */
+/* Bare variant — the stage IS the room, and the shell adds no DOM   */
+/* ---------------------------------------------------------------- */
+
+/*
+ * The RADARMusic universe is the one room whose own body renders its
+ * destinations as real furniture: the four star waypoints, labelled on the
+ * stars themselves. Its design forbids a sheet over the sky, so the shell
+ * wraps it without adding one.
+ *
+ * The stage therefore takes the whole viewport again — the `--room-sheet-top`
+ * band exists only to keep a stage out from behind a sheet, and there is no
+ * sheet here.
+ */
+.room-page--bare .room-page__stage {
+  inset: 0;
+  height: 100%;
+}
+
+.room-page__scroll {
+  position: absolute;
+  inset: 0 0 var(--room-hud-band) 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  /* Enough tail room that the last card clears the HUD band when scrolled. */
+  padding: 0 0 72px;
+}
+
+.room-page__inner {
+  width: 100%;
+  max-width: 68rem;
+  margin: 0 auto;
+  padding: 0 clamp(16px, 4vw, 40px);
+  display: flex;
+  flex-direction: column;
+  gap: clamp(18px, 2.6vw, 30px);
+}
+
+/* ---------------------------------------------------------------- */
+/* Header                                                           */
+/* ---------------------------------------------------------------- */
+
+.room-page__head {
+  max-width: 44rem;
+  padding-top: 6px;
+}
+
+.room-page__eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--font-hallway-mono, "DM Mono", monospace);
+  font-size: 10px;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--studio-muted);
+}
+
+.room-page__title {
+  margin-top: 8px;
+  font-family: var(--font-hallway-display, "Oswald", sans-serif);
+  font-size: clamp(1.6rem, 4.4vw, 2.4rem);
+  line-height: 1.02;
+  letter-spacing: -0.01em;
+  text-transform: uppercase;
+  color: var(--studio-ink);
+}
+
+.room-page__subtitle {
+  margin-top: 6px;
+  font-size: 0.82rem;
+  letter-spacing: 0.02em;
+  color: var(--studio-accent-text);
+}
+
+.room-page__purpose {
+  margin-top: 8px;
+  max-width: 40rem;
+  font-size: 0.82rem;
+  line-height: 1.6;
+  color: var(--studio-muted);
+}
+
+/* ---------------------------------------------------------------- */
+/* Action bar                                                       */
+/* ---------------------------------------------------------------- */
+
+.room-action-bar__label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+  font-family: var(--font-hallway-mono, "DM Mono", monospace);
+  font-size: 10px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--studio-muted);
+}
+
+.room-action-bar__count {
+  letter-spacing: 0.12em;
+  /*
+   * No opacity here. `--studio-muted` is already the lightest legible ink
+   * (0.72 alpha); multiplying it by 0.8 dropped the "3 of 3 available" label
+   * to ~3.4:1 on the light sheet, under the 4.5:1 floor.
+   */
+}
+
+.room-action-bar__grid {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+}
+
+.room-action-bar__btn {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 13px 15px;
+  border-radius: 16px;
+  border: 1px solid var(--studio-border);
+  background: var(--studio-panel);
+  color: var(--studio-ink);
+  text-align: left;
+  transition:
+    border-color 220ms ease,
+    background-color 220ms ease,
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.room-action-bar__btn:not(.is-pending):hover,
+.room-action-bar__btn:not(.is-pending):focus-visible {
+  border-color: var(--studio-accent-text);
+  background: var(--studio-panel-strong);
+  transform: translateY(-1px);
+}
+
+.room-action-bar__btn:focus-visible {
+  outline: 2px solid var(--studio-accent-text);
+  outline-offset: 2px;
+}
+
+.room-action-bar__btn-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.86rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.room-action-bar__btn-desc {
+  font-size: 0.72rem;
+  line-height: 1.45;
+  color: var(--studio-muted);
+}
+
+.room-action-bar__arrow {
+  position: absolute;
+  top: 13px;
+  right: 13px;
+  color: var(--studio-muted);
+}
+
+.room-action-bar__chip {
+  align-self: flex-start;
+  margin-top: 6px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--studio-border);
+  font-family: var(--font-hallway-mono, "DM Mono", monospace);
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--studio-muted);
+}
+
+.room-action-bar__chip.is-foundation {
+  border-style: dashed;
+}
+
+.room-action-bar__chip.is-auth {
+  border-color: var(--studio-accent-text);
+  color: var(--studio-accent-text);
+}
+
+.room-action-bar__btn.is-pending {
+  cursor: not-allowed;
+  opacity: 0.55;
+  border-style: dashed;
+}
+
+.room-action-bar__note {
+  margin-top: 6px;
+  font-size: 0.68rem;
+  line-height: 1.45;
+  color: var(--studio-muted);
+}
+
+.room-action-bar__hint {
+  margin-top: 8px;
+  font-size: 0.7rem;
+  color: var(--studio-muted);
+}
+
+/* ---------------------------------------------------------------- */
+/* Works                                                            */
+/* ---------------------------------------------------------------- */
+
+.room-page__works {
+  border-top: 1px solid var(--studio-border);
+  padding-top: clamp(16px, 2.6vw, 24px);
+}
+
+.room-page__works-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.room-page__works-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  border-radius: 11px;
+  border: 1px solid var(--studio-border);
+  color: var(--studio-accent-text);
+}
+
+.room-page__works-head h2 {
+  font-family: var(--font-hallway-display, "Oswald", sans-serif);
+  font-size: 1.05rem;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  color: var(--studio-ink);
+}
+
+.room-page__works-head p {
+  margin-top: 3px;
+  font-size: 0.78rem;
+  line-height: 1.55;
+  color: var(--studio-muted);
+}
+
+.room-page__works-skeleton {
+  height: 180px;
+  border-radius: 20px;
+  border: 1px dashed var(--studio-border);
+}
+
+/* ---------------------------------------------------------------- */
+/* Return                                                           */
+/* ---------------------------------------------------------------- */
+
+.room-page__return {
+  padding-top: 4px;
+}
+
+.room-page__return-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--studio-border);
+  font-family: var(--font-hallway-mono, "DM Mono", monospace);
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--studio-muted);
+  transition:
+    color 200ms ease,
+    border-color 200ms ease;
+}
+
+.room-page__return-btn:hover,
+.room-page__return-btn:focus-visible {
+  color: var(--studio-ink);
+  border-color: var(--studio-accent-text);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .room-page__sheet {
+    animation: none !important;
+  }
+  .room-action-bar__btn {
+    transition: none !important;
+  }
+}

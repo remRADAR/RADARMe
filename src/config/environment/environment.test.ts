@@ -10,7 +10,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import {
@@ -21,6 +21,7 @@ import {
   ENVIRONMENT_ROUTES,
   ASSISTANT,
   ASSET_MANIFEST,
+  TICKER_COLLECTIONS,
   registrySummary,
   roomForPath,
   allDestinations,
@@ -33,8 +34,8 @@ const ROUTES_DIR = join(process.cwd(), "src", "routes");
 /* Rooms                                                               */
 /* ------------------------------------------------------------------ */
 
-test("registry declares exactly eight rooms in canonical order", () => {
-  assert.equal(ROOM_ORDER.length, 8);
+test("registry declares exactly nine rooms in canonical order", () => {
+  assert.equal(ROOM_ORDER.length, 9);
   assert.deepEqual(ROOM_ORDER, [
     "hallway",
     "radarmusic",
@@ -43,14 +44,15 @@ test("registry declares exactly eight rooms in canonical order", () => {
     "distribution",
     "motherland",
     "radarroom",
+    "reader",
     "exit",
   ]);
 });
 
-test("every room has a unique number 01-08", () => {
+test("every room has a unique number 01-09", () => {
   const numbers = ROOM_ORDER.map((id) => ROOMS[id].number);
-  assert.deepEqual(numbers, ["01", "02", "03", "04", "05", "06", "07", "08"]);
-  assert.equal(new Set(numbers).size, 8);
+  assert.deepEqual(numbers, ["01", "02", "03", "04", "05", "06", "07", "09", "08"]);
+  assert.equal(new Set(numbers).size, 9);
 });
 
 test("every room declares a purpose, a return path and a status", () => {
@@ -167,7 +169,7 @@ test("route map has no duplicate paths", () => {
 test("every environment route is declared exactly once", () => {
   const envPaths = ENVIRONMENT_ROUTES.map((r) => r.path);
   assert.equal(new Set(envPaths).size, envPaths.length);
-  assert.equal(ENVIRONMENT_ROUTES.length, 8, "one environment route per room");
+  assert.equal(ENVIRONMENT_ROUTES.length, 9, "one environment route per room");
 });
 
 /**
@@ -261,15 +263,31 @@ test("non-RADARMe assets carry attribution", () => {
   }
 });
 
-test("RADARSite assets use the absolute origin, never a bare path", () => {
+test("RADARSite assets resolve to a real origin, never a bare path", () => {
+  // Two legitimate shapes:
+  //   - an absolute radarcharts.net URL, for assets only ever used as <img>/<a>
+  //   - a same-origin /media/... path, for assets loaded as WebGL textures
+  //     (a cross-origin texture needs CORS headers, which radarcharts.net does
+  //     not send, so those files are mirrored into public/media/)
+  // A bare path that is NOT under /media/ would 404, so it is still rejected.
   for (const asset of Object.values(ASSET_MANIFEST)) {
-    if (asset.owner === "RADARSite") {
-      assert.match(
-        asset.src,
-        /^https:\/\/radarcharts\.net\//,
-        `${asset.id} must be absolute — a bare path 404s cross-origin`,
-      );
-    }
+    if (asset.owner !== "RADARSite") continue;
+    const absolute = /^https:\/\/radarcharts\.net\//.test(asset.src);
+    const mirrored = /^\/media\//.test(asset.src);
+    assert.ok(
+      absolute || mirrored,
+      `${asset.id} must be an absolute radarcharts.net URL or a mirrored /media/ path — got ${asset.src}`,
+    );
+  }
+});
+
+test("brand marks are mirrored same-origin so they can be WebGL textures", () => {
+  // RegistryRoomStage loads these through THREE.TextureLoader. A cross-origin
+  // texture without CORS taints and fails to upload, leaving a blank billboard.
+  for (const id of ["logo-rem", "logo-remradar", "logo-stayaktiv"]) {
+    const asset = ASSET_MANIFEST[id];
+    assert.ok(asset, `${id} must exist`);
+    assert.match(asset.src, /^\/media\/brand\/tickers\//, `${id} must be same-origin`);
   }
 });
 
@@ -281,12 +299,58 @@ test("placeholders are labelled, never presented as final art", () => {
   }
 });
 
+test("every same-origin asset resolves to a real file in public/", () => {
+  // The manifest used to point at radarcharts.net paths that 404 — the moon
+  // plate, the nebula layer, the Motherland aerial and the RADARRoom interior
+  // were all dead URLs, and nothing caught it because the tests only checked
+  // the *shape* of the string. This walks the filesystem instead.
+  const publicDir = join(process.cwd(), "public");
+  for (const asset of Object.values(ASSET_MANIFEST)) {
+    if (!asset.src.startsWith("/")) continue; // absolute URL — not ours to check
+    const onDisk = join(publicDir, asset.src);
+    assert.ok(
+      existsSync(onDisk),
+      `${asset.id} points at ${asset.src}, which does not exist in public/`,
+    );
+  }
+});
+
+test("ticker collections are mirrored same-origin and their logos resolve", () => {
+  // radarcharts.net sends no Access-Control-Allow-Origin, so fetching
+  // ticker.json cross-origin is blocked and a logo used as a WebGL texture
+  // fails to upload. The whole tree is mirrored into public/assets/tickers/.
+  const publicDir = join(process.cwd(), "public");
+  for (const collection of TICKER_COLLECTIONS) {
+    assert.ok(
+      collection.dataUrl.startsWith("/"),
+      `${collection.id} ticker.json must be same-origin — got ${collection.dataUrl}`,
+    );
+    const jsonPath = join(publicDir, collection.dataUrl);
+    assert.ok(existsSync(jsonPath), `${collection.id} ticker.json missing at ${jsonPath}`);
+
+    const entries = JSON.parse(readFileSync(jsonPath, "utf8")) as Array<{
+      name: string;
+      src: string;
+    }>;
+    assert.equal(
+      entries.length,
+      collection.count,
+      `${collection.id} declares ${collection.count} identities but the JSON has ${entries.length}`,
+    );
+    for (const entry of entries) {
+      // The JSON's own src values are root-relative; assetBase "" keeps them so.
+      const logoPath = join(publicDir, `${collection.assetBase}${entry.src}`);
+      assert.ok(existsSync(logoPath), `${collection.id}/${entry.name} logo missing at ${logoPath}`);
+    }
+  }
+});
+
 /* ------------------------------------------------------------------ */
 /* Assistant                                                           */
 /* ------------------------------------------------------------------ */
 
 test("the assistant is available in every room", () => {
-  assert.equal(ASSISTANT.availableInRooms.length, 8);
+  assert.equal(ASSISTANT.availableInRooms.length, 9);
   for (const id of ROOM_ORDER) {
     assert.ok(ASSISTANT.availableInRooms.includes(id), `assistant missing from ${id}`);
   }
@@ -313,7 +377,7 @@ test("no assistant capability is claimed live without being wired", () => {
 
 test("registry summary is internally consistent", () => {
   const s = registrySummary();
-  assert.equal(s.rooms, 8);
+  assert.equal(s.rooms, 9);
   assert.equal(s.wings, WINGS.length);
   assert.equal(s.routes, ALL_ROUTES.length);
   assert.equal(s.environmentRoutes + s.applicationRoutes, s.routes);
@@ -336,4 +400,14 @@ test("no room is orphaned: every room is reachable from the hallway", () => {
   for (const id of ROOM_ORDER) {
     assert.ok(reachable.has(id), `${id} is not reachable from the hallway`);
   }
+});
+
+test("the reader hall / reader store is its own room with its own door", () => {
+  const reader = ROOMS.reader;
+  assert.ok(reader, "the reader room must exist in the registry");
+  assert.equal(reader.route, "/reader");
+  assert.ok(routeFileExists("/reader"), "/reader must resolve to src/routes/reader.tsx");
+  const wingDoor = WINGS.flatMap((w) => w.doors).some((d) => d.to === "/reader");
+  const route = ENVIRONMENT_ROUTES.find((r) => r.roomId === "reader");
+  assert.ok(wingDoor || route, "the reader room needs a door in the hallway");
 });

@@ -1,0 +1,7 @@
+[
+  { "name": "Gorilla", "src": "/assets/tickers/partners/logos/gorilla-partner.png", "order": 1 },
+  { "name": "Creative Culture", "src": "/assets/tickers/partners/logos/creativeculture.png", "order": 2 },
+  { "name": "Freak Space", "src": "/assets/tickers/partners/logos/freak-space.png", "order": 3 },
+  { "name": "The Grill House", "src": "/assets/tickers/partners/logos/the-grill-house.png", "order": 4 },
+  { "name": "AfroCamp", "src": "/assets/tickers/partners/logos/afrocamp.png", "order": 5 }
+]

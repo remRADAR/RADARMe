@@ -7,12 +7,20 @@ import {
   sphericalWaypointToCartesian,
 } from "./universeMath";
 
-test("CELESTIAL_WAYPOINTS exposes all five real radarcharts.net targets", () => {
-  assert.equal(CELESTIAL_WAYPOINTS.length, 5);
+test("CELESTIAL_WAYPOINTS exposes the four real radarcharts.net targets as star coordinates", () => {
+  assert.equal(CELESTIAL_WAYPOINTS.length, 4);
   const labels = CELESTIAL_WAYPOINTS.map((w) => w.label);
-  assert.deepEqual(labels, ["Charts", "Podcast", "Editorials", "Curated / Playlists", "Legacies"]);
+  assert.deepEqual(labels, ["Curated", "Editorial", "Legacies", "Podcast"]);
   for (const w of CELESTIAL_WAYPOINTS) {
     assert.match(w.href, /^https:\/\/radarcharts\.net\//);
+  }
+});
+
+test("the universe carries no write-ups: stars carry only their title", () => {
+  for (const w of CELESTIAL_WAYPOINTS) {
+    // A subtitle or tag would render as a write-up on the page.
+    assert.equal(w.subtitle, "", `${w.id} must not carry a subtitle`);
+    assert.equal(w.tag, "", `${w.id} must not carry a tag`);
   }
 });
 

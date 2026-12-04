@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   HALLWAY_R_INNER,
   HALLWAY_R_OUTER,
+  dampAngle,
   dampValue,
   fovForViewport,
   getFocusPose,
@@ -29,8 +30,36 @@ test("stepToAdjacentAngle walks forward and backward through the anchor ring", (
   assert.equal(stepToAdjacentAngle(0, angles, 1), 1);
   assert.equal(stepToAdjacentAngle(1, angles, 1), 2);
   assert.equal(stepToAdjacentAngle(2, angles, -1), 1);
-  // Wraps past the last anchor.
-  assert.ok(Math.abs(stepToAdjacentAngle(3, angles, 1) - (0 + Math.PI * 2)) < 1e-9);
+  // Wraps past the last anchor — and wraps into the ring, never 2π past it.
+  assert.equal(stepToAdjacentAngle(3, angles, 1), 0);
+});
+
+test("the ring never unwinds: every step result stays inside (-π, π]", () => {
+  const angles = [0, 1, 2, 3];
+  let th = 3;
+  for (let i = 0; i < 40; i++) {
+    th = stepToAdjacentAngle(th, angles, 1);
+    assert.ok(th > -Math.PI && th <= Math.PI, `th left the ring at ${th}`);
+  }
+  for (let i = 0; i < 40; i++) {
+    th = stepToAdjacentAngle(th, angles, -1);
+    assert.ok(th > -Math.PI && th <= Math.PI, `th left the ring at ${th}`);
+  }
+});
+
+test("dampAngle crosses the ±π seam the short way, not the long way", () => {
+  // From just above -π toward just below +π: the short arc is 0.1 rad through
+  // the seam, not ~6.2 rad back through zero.
+  const from = -Math.PI + 0.05;
+  const to = Math.PI - 0.05;
+  const next = dampAngle(from, to, 1 / 60, 0.14);
+  const travelled = Math.abs(shortestAngleDelta(from, next));
+  assert.ok(travelled < 0.05, `moved ${travelled} rad — that is the long way round`);
+  // It must close the gap rather than open it.
+  const gapBefore = Math.abs(shortestAngleDelta(from, to));
+  const gapAfter = Math.abs(shortestAngleDelta(next, to));
+  assert.ok(gapAfter < gapBefore, "damping moved away from the target");
+  assert.ok(next > -Math.PI && next <= Math.PI, "the ring was not maintained");
 });
 
 test("getFocusPose keeps camera inside the corridor walls and takes shortest path", () => {

@@ -1,0 +1,101 @@
+/**
+ * RADARMe — RadarPreloader
+ * ========================
+ *
+ * The remRADAR / RADARSite logo preloader, shared by the app boot and the
+ * hallway→room threshold. Black field, white mark, a thin progress hairline.
+ * Nothing here is interactive: the overlay is pointer-events-none so it can
+ * never trap a tap.
+ */
+
+.radar-preloader {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #05060a;
+  pointer-events: none;
+  opacity: 1;
+}
+
+/* The room threshold sits above the hallway canvas but below the global HUD. */
+.radar-preloader--room {
+  z-index: 60;
+  background: radial-gradient(
+    ellipse at 50% 46%,
+    rgba(8, 10, 16, 0.97) 0%,
+    rgba(3, 4, 7, 0.995) 62%,
+    #020306 100%
+  );
+  backdrop-filter: blur(6px);
+}
+
+.radar-preloader__mark {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+}
+
+.radar-preloader__logo {
+  height: auto;
+  width: clamp(7.5rem, 24vw, 11rem);
+  object-fit: contain;
+  filter: drop-shadow(0 18px 40px rgba(0, 0, 0, 0.6));
+  user-select: none;
+}
+
+.radar-preloader--room .radar-preloader__logo {
+  width: clamp(5.5rem, 17vw, 8rem);
+}
+
+.radar-preloader__caption {
+  font-family: var(--font-hallway-mono, "DM Mono", monospace);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.42em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.radar-preloader__bar {
+  position: relative;
+  display: block;
+  width: clamp(6rem, 18vw, 9rem);
+  height: 1px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.radar-preloader__bar-fill {
+  position: absolute;
+  inset: 0;
+  transform-origin: left center;
+  background: rgba(255, 255, 255, 0.85);
+  animation: radar-preloader-sweep 1.5s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+}
+
+@keyframes radar-preloader-sweep {
+  0% {
+    transform: scaleX(0);
+    opacity: 0.9;
+  }
+  55% {
+    transform: scaleX(1);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scaleX(1);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .radar-preloader__bar-fill {
+    animation: none;
+    transform: scaleX(1);
+    opacity: 0.5;
+  }
+}

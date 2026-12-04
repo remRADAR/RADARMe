@@ -1,0 +1,464 @@
+/**
+ * RADARMe — Room DOM spaces
+ * =========================
+ *
+ * The DOM layer that sits over each room's 3D stage. It is the room's
+ * interior: a header, the room's furniture (destinations), and the element
+ * workspace. It scrolls inside the room viewport and never touches the
+ * hallway's scroll behaviour.
+ *
+ * It is a DOCKED SHEET, not a full-bleed page: the room's 3D stage stays
+ * visible above it, so the room reads as a place you are standing in with its
+ * furniture in front of you — not as a page that replaced the room.
+ */
+
+.room-dom-space {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  overflow: hidden;
+  opacity: 0;
+  transform: translateY(14px);
+  transition:
+    opacity 520ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 520ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+  /*
+   * The bottom HUD band.
+   *
+   * The frame's bottom controls (the floating emblem and the HALLWAY | MAP
+   * switch) are fixed to the viewport, so a full-height sheet would scroll its
+   * content underneath them — which is exactly what the visual check caught:
+   * the switch sat on top of the store's last card and its "Quarterly roadmap"
+   * hint. The sheet's scroll viewport now ends above this band, so the frame's
+   * controls can never cover the room's content, at any scroll position.
+   */
+  --room-hud-band: calc(max(18px, env(safe-area-inset-bottom)) + 66px);
+  /*
+   * The room's interior sheet.
+   *
+   * The 3D stage is the room's body and stays mounted behind this layer, but
+   * the sheet itself is fully opaque: the stage paints its own lettering into
+   * the canvas, and even a 3% translucency let that read as ghost text behind
+   * the room's real content. The room's light still tints the very top edge,
+   * so the interior feels lit by the room rather than pasted over it.
+   */
+  background: linear-gradient(to bottom, #0a0b10 0%, #080910 18%, #06070b 45%, #06070b 100%);
+}
+
+.light .room-dom-space {
+  background: linear-gradient(to bottom, #fbfaf7 0%, #faf9f6 18%, #faf9f6 45%, #faf9f6 100%);
+}
+
+.room-dom-space.is-mounted {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+.room-dom-space__scroll {
+  position: absolute;
+  inset: 0 0 var(--room-hud-band) 0;
+  height: auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  /*
+   * Top clears the frame's top bar; the base needs only breathing room now,
+   * because the viewport itself already stops above the bottom HUD band.
+   */
+  padding: calc(env(safe-area-inset-top) + 84px) 0 48px;
+}
+
+.room-dom-space__inner {
+  width: 100%;
+  max-width: 68rem;
+  margin: 0 auto;
+  padding: 0 clamp(16px, 4vw, 40px);
+  display: flex;
+  flex-direction: column;
+  gap: clamp(20px, 3vw, 34px);
+}
+
+/* ---------------------------------------------------------------- */
+/* Header                                                            */
+/* ---------------------------------------------------------------- */
+
+.room-dom-space__head {
+  max-width: 44rem;
+}
+
+.room-dom-space__eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--font-hallway-mono, "DM Mono", monospace);
+  font-size: 10px;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--studio-muted);
+}
+
+.room-dom-space__title {
+  margin-top: 10px;
+  font-family: var(--font-hallway-display, "Oswald", sans-serif);
+  font-size: clamp(2rem, 6vw, 3.4rem);
+  line-height: 0.98;
+  letter-spacing: -0.01em;
+  text-transform: uppercase;
+  color: var(--studio-ink);
+}
+
+.room-dom-space__subtitle {
+  margin-top: 10px;
+  font-family: var(--font-hallway-serif, "Newsreader", Georgia, serif);
+  font-size: clamp(0.95rem, 2vw, 1.15rem);
+  font-style: italic;
+  color: var(--studio-muted);
+}
+
+.room-dom-space__purpose {
+  margin-top: 12px;
+  max-width: 38rem;
+  font-size: 0.9rem;
+  line-height: 1.65;
+  color: var(--studio-muted);
+}
+
+/* ---------------------------------------------------------------- */
+/* Destinations (the room's furniture)                               */
+/* ---------------------------------------------------------------- */
+
+.room-dom-space__destinations {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+}
+
+.room-dom-space__dest {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 16px 16px 14px;
+  border: 1px solid var(--studio-border);
+  border-radius: 16px;
+  /*
+   * The card surface is pinned per theme instead of mixed from --studio-panel.
+   *
+   * color-mix() on a custom property is resolved once and then cached, so the
+   * card kept the FIRST theme's surface after a theme switch — a dark card on
+   * the light sheet, which is what made the store's card text read as
+   * low-contrast. Explicit per-theme values are deterministic and always match
+   * the sheet behind them.
+   */
+  background: rgba(255, 255, 255, 0.72);
+  color: var(--studio-ink);
+  text-decoration: none;
+  transition:
+    border-color 200ms ease,
+    transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 200ms ease;
+}
+
+.dark .room-dom-space__dest {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.room-dom-space__dest:not(.is-static):hover,
+.room-dom-space__dest:not(.is-static):focus-visible {
+  border-color: var(--studio-accent);
+  transform: translateY(-2px);
+}
+
+.room-dom-space__dest-label {
+  font-family: var(--font-hallway-display, "Oswald", sans-serif);
+  font-size: 1.02rem;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+}
+
+.room-dom-space__dest-desc {
+  font-size: 0.78rem;
+  line-height: 1.5;
+  color: var(--studio-muted);
+}
+
+.room-dom-space__dest-cta {
+  margin-top: 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-hallway-mono, "DM Mono", monospace);
+  font-size: 9.5px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--studio-accent-text);
+}
+
+/* ---------------------------------------------------------------- */
+/* Workspace                                                         */
+/* ---------------------------------------------------------------- */
+
+.room-dom-space__workspace {
+  border-top: 1px solid var(--studio-border);
+  padding-top: clamp(18px, 3vw, 28px);
+}
+
+.room-dom-space__workspace-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.room-dom-space__workspace-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  border-radius: 11px;
+  border: 1px solid var(--studio-border);
+  color: var(--studio-accent-text);
+}
+
+.room-dom-space__workspace-head h2 {
+  font-family: var(--font-hallway-display, "Oswald", sans-serif);
+  font-size: 1.1rem;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  color: var(--studio-ink);
+}
+
+.room-dom-space__workspace-head p {
+  margin-top: 3px;
+  font-size: 0.8rem;
+  line-height: 1.55;
+  color: var(--studio-muted);
+}
+
+/* ---------------------------------------------------------------- */
+/* Reader room (inside the RoomPage sheet)                           */
+/* ---------------------------------------------------------------- */
+
+/*
+ * The reader room is a room whose content IS the space, so it renders through
+ * RoomPage's `page` variant. These rules are the room's interior only — the
+ * shell already supplies the viewport, the scroll and the HUD band.
+ *
+ * Colours come from the --studio-* tokens rather than hard-coded white, so the
+ * room is legible in both themes. The previous build hard-coded
+ * rgba(255,255,255,…) throughout, which was white-on-white on the light sheet.
+ */
+
+.reader-hall {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(22px, 3.4vw, 38px);
+}
+
+.reader-hall__eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--font-hallway-mono, "DM Mono", monospace);
+  font-size: 10px;
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+  color: var(--studio-muted);
+}
+
+.reader-hall__title {
+  margin-top: 10px;
+  font-family: var(--font-hallway-display, "Oswald", sans-serif);
+  font-size: clamp(2.1rem, 6.4vw, 3.6rem);
+  line-height: 0.98;
+  text-transform: uppercase;
+  color: var(--studio-ink);
+}
+
+.reader-hall__lede {
+  margin-top: 12px;
+  max-width: 40rem;
+  font-family: var(--font-hallway-serif, "Newsreader", Georgia, serif);
+  font-size: clamp(0.95rem, 2vw, 1.12rem);
+  line-height: 1.6;
+  color: var(--studio-muted);
+}
+
+.reader-hall__shelves {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+}
+
+.reader-hall__shelf {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 18px 16px 15px;
+  border: 1px solid var(--studio-border);
+  border-radius: 4px;
+  background: var(--studio-panel);
+  color: var(--studio-ink);
+  text-decoration: none;
+  transition:
+    border-color 200ms ease,
+    background-color 200ms ease,
+    transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.reader-hall__shelf:hover,
+.reader-hall__shelf:focus-visible {
+  border-color: var(--studio-accent-text);
+  background: var(--studio-panel-strong);
+  transform: translateY(-2px);
+}
+
+.reader-hall__shelf:focus-visible {
+  outline: 2px solid var(--studio-accent-text);
+  outline-offset: 2px;
+}
+
+.reader-hall__shelf-index {
+  font-family: var(--font-hallway-mono, "DM Mono", monospace);
+  font-size: 9.5px;
+  letter-spacing: 0.2em;
+  color: var(--studio-muted);
+}
+
+.reader-hall__shelf-kind {
+  font-family: var(--font-hallway-mono, "DM Mono", monospace);
+  font-size: 9px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--studio-accent-text);
+}
+
+.reader-hall__shelf-title {
+  font-family: var(--font-hallway-display, "Oswald", sans-serif);
+  font-size: 1.15rem;
+  text-transform: uppercase;
+  letter-spacing: 0.01em;
+}
+
+.reader-hall__shelf-detail {
+  font-size: 0.78rem;
+  line-height: 1.5;
+  color: var(--studio-muted);
+}
+
+.reader-hall__shelf-cta {
+  margin-top: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-hallway-mono, "DM Mono", monospace);
+  font-size: 9.5px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--studio-ink);
+}
+
+.reader-hall__desk {
+  border: 1px solid var(--studio-border);
+  border-radius: 6px;
+  padding: clamp(18px, 3vw, 26px);
+  background: var(--studio-panel);
+}
+
+.reader-hall__desk-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--font-hallway-mono, "DM Mono", monospace);
+  font-size: 9.5px;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--studio-muted);
+}
+
+.reader-hall__desk-copy {
+  margin-top: 12px;
+  max-width: 42rem;
+  font-family: var(--font-hallway-serif, "Newsreader", Georgia, serif);
+  font-size: 0.98rem;
+  line-height: 1.65;
+  color: var(--studio-ink);
+}
+
+.reader-hall__desk-actions {
+  margin-top: 18px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.reader-hall__desk-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 1px solid var(--studio-accent-text);
+  background: var(--studio-accent-text);
+  color: var(--studio-accent-ink);
+  font-family: var(--font-hallway-mono, "DM Mono", monospace);
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  text-decoration: none;
+  transition: opacity 180ms ease;
+}
+
+.reader-hall__desk-btn.is-ghost {
+  background: transparent;
+  color: var(--studio-ink);
+  border-color: var(--studio-border);
+}
+
+.reader-hall__desk-btn:hover {
+  opacity: 0.82;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .room-dom-space,
+  .room-action-bar__btn,
+  .room-dom-space__dest,
+  .reader-hall__shelf {
+    transition: none !important;
+  }
+}
+
+/* ---------------------------------------------------------------- */
+/* Accent text inside the room sheets                               */
+/* ---------------------------------------------------------------- */
+
+/*
+ * The room sheets are dark in BOTH themes (see .room-page__sheet), but
+ * `--gold-text` is a dark ink (oklch 0.24) in both themes because it is used
+ * on the light-theme pages (hub, auth, intelligence) where a light accent
+ * would vanish. The comment on that token says the room sheets scope their own
+ * accent — this is that scope, and it was missing.
+ *
+ * Without it, every `text-gold` inside a room (the dock's element labels, the
+ * "Open Hub →" links, the wallet/orders/coins card headers) painted near-black
+ * on a near-black sheet: the low-contrast text the visual check flagged.
+ */
+/*
+ * `:root` is included so this beats the `:root .text-gold` rule in styles.css.
+ * Both are (0,2,0) without it, and styles.css is imported after this file, so
+ * the tie went to the dark ink and the fix did nothing.
+ */
+:root .room-page .text-gold,
+:root .room-page .text-gold\/80 {
+  color: var(--studio-accent-text);
+}
+
+/* The dock's own muted labels sit on the same dark sheet. */
+:root .room-page .text-muted-foreground {
+  color: var(--studio-muted);
+}

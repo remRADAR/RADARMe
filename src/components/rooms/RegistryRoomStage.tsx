@@ -46,7 +46,13 @@ function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingCo
   return [canvas, ctx];
 }
 
-function speckle(ctx: CanvasRenderingContext2D, w: number, h: number, count: number, alpha: number) {
+function speckle(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  count: number,
+  alpha: number,
+) {
   for (let i = 0; i < count; i++) {
     const x = Math.random() * w;
     const y = Math.random() * h;
@@ -168,11 +174,7 @@ function RegistryRoomGL({ room }: { room: EnvironmentRoom }) {
     container.appendChild(renderer.domElement);
 
     if (room.lighting.atmosphere > 0.05) {
-      scene.fog = new THREE.Fog(
-        bgColor,
-        9,
-        Math.max(12, 30 - room.lighting.atmosphere * 14),
-      );
+      scene.fog = new THREE.Fog(bgColor, 9, Math.max(12, 30 - room.lighting.atmosphere * 14));
     }
 
     // ---- Procedural shell textures ----
@@ -251,9 +253,7 @@ function RegistryRoomGL({ room }: { room: EnvironmentRoom }) {
 
     // ---- Lighting, driven by the room's declared preset ----
     const L = room.lighting;
-    scene.add(
-      new THREE.AmbientLight(0xfff2dd, 0.35 + L.ambient * (day ? 2.4 : 1.2)),
-    );
+    scene.add(new THREE.AmbientLight(0xfff2dd, 0.35 + L.ambient * (day ? 2.4 : 1.2)));
     const keyLight = new THREE.DirectionalLight(0xffffff, 0.4 + L.key * (day ? 2.2 : 1.5));
     keyLight.position.set(3, 6, 4);
     scene.add(keyLight);
@@ -415,7 +415,15 @@ function RegistryRoomGL({ room }: { room: EnvironmentRoom }) {
       if (dest && hs.interaction === "select" && dest.status !== "pending") {
         artifact.userData.hsIndex = index;
         plinth.userData.hsIndex = index;
-        exhibits[exhibits.length - 1].pickables.push(artifact, plinth);
+        /*
+         * Push into THIS exhibit, not the previous one.
+         *
+         * The old code indexed exhibits[exhibits.length - 1] before the push
+         * below, so the first standing exhibit with a selectable destination
+         * read .pickables off undefined and threw — which blanked the whole
+         * RADARStore stage. The local exhibit is the right target.
+         */
+        exhibit.pickables.push(artifact, plinth);
         pickables.push(artifact, plinth);
       }
       hoverables.push(artifact, plinth);

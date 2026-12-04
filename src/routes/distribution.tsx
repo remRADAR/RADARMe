@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/radar";
 import { ReleaseCard } from "@/components/music/ReleaseCard";
+import { RoomPage } from "@/components/rooms/RoomPage";
 import {
   ServicePage,
   SectionHeader,
@@ -22,6 +23,7 @@ import {
 } from "@/components/hub";
 import { ROOMS } from "@/config/environment";
 import { getServerSession, signInArtist } from "@/lib/session.functions";
+import type { PublicSession } from "@/lib/session.server";
 
 /**
  * Room 05 — RADARMusic Distribution Services (RESTRICTED)
@@ -106,6 +108,23 @@ function DistributionStudio() {
 
   if (!session.authenticated) return <RestrictedGate />;
 
+  /*
+   * The studio is a room, so it renders through the Room Shell.
+   *
+   * The shell supplies the room's header-derived actions — the three
+   * destinations the registry declares for Room 05, including RADARKit, which
+   * is `pending` and therefore renders as a disabled button carrying its
+   * integration note rather than a live link. The studio's own body below is
+   * unchanged: same ServicePage, same tiers, same DSP grid, same design.
+   */
+  return (
+    <RoomPage roomId="distribution" roomKey="distribution" hideHeader variant="page">
+      <StudioBody session={session} />
+    </RoomPage>
+  );
+}
+
+function StudioBody({ session }: { session: PublicSession }) {
   return (
     <ServicePage
       eyebrow={`Room ${room.number} · ${room.signLabel.replace("\n", " · ")}`}

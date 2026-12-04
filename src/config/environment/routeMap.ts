@@ -62,7 +62,7 @@ export const ENVIRONMENT_ROUTES: RouteEntry[] = [
     environment: true,
     responsibility:
       "Public celestial room: moon composition, five star signals, deep-space atmosphere.",
-    gap: "Currently renders the distribution page. Must be rebuilt as the public celestial room; the distribution content moves to /distribution.",
+    gap: "The universe stage renders the four star waypoints (Curated, Editorial, Legacies, Podcast) as coordinate labels; the destinations they open are external RADARSite pages, so the room itself carries no in-app content beyond the sky.",
   },
   {
     path: "/market",
@@ -120,6 +120,17 @@ export const ENVIRONMENT_ROUTES: RouteEntry[] = [
     environment: true,
     responsibility: "Retro lounge: television, vinyl, boombox, rotary telephone, ticker wall.",
     gap: "Interactive props are not yet wired to real content sources.",
+  },
+  {
+    path: "/reader",
+    label: "The Reading Room",
+    roomId: "reader",
+    exists: true,
+    status: "live",
+    access: "public",
+    environment: true,
+    responsibility:
+      "Reader hall and reader store: the archive read in the hall, the collected editions taken from the store.",
   },
   {
     path: "https://radarcharts.net",

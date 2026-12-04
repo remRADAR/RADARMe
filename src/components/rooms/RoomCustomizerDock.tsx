@@ -382,7 +382,10 @@ function RoomElementRenderer({ id }: { id: RoomElementId }) {
               <Briefcase size={16} className="text-gold" aria-hidden />
               <h3 className="font-display text-base font-semibold">Creator Service Catalogue</h3>
             </div>
-            <Link to="/hub" className="text-xs text-gold hover:underline">
+            <Link
+              to="/hub"
+              className="text-xs font-semibold text-foreground underline decoration-foreground/40 underline-offset-4 transition-colors hover:decoration-foreground"
+            >
               Open Hub →
             </Link>
           </div>
@@ -418,49 +421,64 @@ function RoomElementRenderer({ id }: { id: RoomElementId }) {
         </section>
       );
     case "orders-wallet": {
+      /*
+       * SAMPLE DATA — labelled as such.
+       *
+       * These figures come from `services/mocks/seed`, not from a database:
+       * there is no orders table, no wallet ledger and no payment provider in
+       * this build. Presenting them as a real balance and a real order count
+       * was a truthfulness defect, so the block now says what it is.
+       */
       const balance = SEED_TRANSACTIONS.reduce(
         (sum, tx) => (tx.type === "credit" ? sum + tx.amount : sum - tx.amount),
         0,
       );
       return (
-        <section className="grid gap-3 sm:grid-cols-3">
-          <Link
-            to="/hub/wallet"
-            className="rounded-2xl border border-[color:var(--border)] bg-surface p-4 transition-colors hover:bg-surface-2"
-          >
-            <div className="flex items-center justify-between text-gold">
-              <Wallet size={16} aria-hidden />
-              <span className="font-mono text-[10px] uppercase tracking-wider">Wallet</span>
-            </div>
-            <p className="mt-3 font-display text-2xl font-semibold">${balance.toFixed(2)}</p>
-            <p className="mt-0.5 text-xs text-muted-foreground">Available payout balance</p>
-          </Link>
-          <Link
-            to="/hub/orders"
-            className="rounded-2xl border border-[color:var(--border)] bg-surface p-4 transition-colors hover:bg-surface-2"
-          >
-            <div className="flex items-center justify-between text-gold">
-              <Briefcase size={16} aria-hidden />
-              <span className="font-mono text-[10px] uppercase tracking-wider">Orders</span>
-            </div>
-            <p className="mt-3 font-display text-2xl font-semibold">{SEED_ORDERS.length} Active</p>
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              {SEED_ORDERS[0].service} · {SEED_ORDERS[0].status}
-            </p>
-          </Link>
-          <Link
-            to="/hub/referrals"
-            className="rounded-2xl border border-[color:var(--border)] bg-surface p-4 transition-colors hover:bg-surface-2"
-          >
-            <div className="flex items-center justify-between text-gold">
-              <Coins size={16} aria-hidden />
-              <span className="font-mono text-[10px] uppercase tracking-wider">RADAR Coins</span>
-            </div>
-            <p className="mt-3 font-display text-2xl font-semibold">
-              {SEED_REFERRALS.reduce((a, r) => a + r.reward, 0)} Coins
-            </p>
-            <p className="mt-0.5 text-xs text-muted-foreground">Earned across circle invites</p>
-          </Link>
+        <section className="space-y-2.5">
+          <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-muted-foreground">
+            Sample data · no live orders or wallet ledger is connected
+          </p>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Link
+              to="/hub/wallet"
+              className="rounded-2xl border border-[color:var(--border)] bg-surface p-4 transition-colors hover:bg-surface-2"
+            >
+              <div className="flex items-center justify-between text-gold">
+                <Wallet size={16} aria-hidden />
+                <span className="font-mono text-[10px] uppercase tracking-wider">Wallet</span>
+              </div>
+              <p className="mt-3 font-display text-2xl font-semibold">${balance.toFixed(2)}</p>
+              <p className="mt-0.5 text-xs text-muted-foreground">Sample payout balance</p>
+            </Link>
+            <Link
+              to="/hub/orders"
+              className="rounded-2xl border border-[color:var(--border)] bg-surface p-4 transition-colors hover:bg-surface-2"
+            >
+              <div className="flex items-center justify-between text-gold">
+                <Briefcase size={16} aria-hidden />
+                <span className="font-mono text-[10px] uppercase tracking-wider">Orders</span>
+              </div>
+              <p className="mt-3 font-display text-2xl font-semibold">
+                {SEED_ORDERS.length} Sample
+              </p>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                {SEED_ORDERS[0].service} · {SEED_ORDERS[0].status}
+              </p>
+            </Link>
+            <Link
+              to="/hub/referrals"
+              className="rounded-2xl border border-[color:var(--border)] bg-surface p-4 transition-colors hover:bg-surface-2"
+            >
+              <div className="flex items-center justify-between text-gold">
+                <Coins size={16} aria-hidden />
+                <span className="font-mono text-[10px] uppercase tracking-wider">RADAR Coins</span>
+              </div>
+              <p className="mt-3 font-display text-2xl font-semibold">
+                {SEED_REFERRALS.reduce((a, r) => a + r.reward, 0)} Coins
+              </p>
+              <p className="mt-0.5 text-xs text-muted-foreground">Sample referral rewards</p>
+            </Link>
+          </div>
         </section>
       );
     }
@@ -520,5 +538,30 @@ function RoomElementRenderer({ id }: { id: RoomElementId }) {
           </div>
         </section>
       );
+    /*
+     * Every element id in the catalog is handled above. This default exists so
+     * an id added to the catalog without a renderer shows the room's own "not
+     * built yet" state instead of silently rendering `undefined` — which is
+     * what a missing default did before: nothing appeared at all and the room
+     * looked broken with no explanation.
+     */
+    default: {
+      const meta = ROOM_ELEMENT_CATALOG.find((entry) => entry.id === (id as string));
+      return (
+        <div
+          className="rounded-2xl border border-dashed border-[color:var(--border)] p-4"
+          role="status"
+          data-testid={`room-block-unbuilt-${String(id)}`}
+        >
+          <p className="text-sm font-semibold">
+            {meta ? meta.title : "This element"} is not built yet.
+          </p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            It is listed in the room catalogue but has no renderer, so it is shown as a placeholder
+            rather than silently omitted.
+          </p>
+        </div>
+      );
+    }
   }
 }
