@@ -10,7 +10,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import {
@@ -21,6 +21,7 @@ import {
   ENVIRONMENT_ROUTES,
   ASSISTANT,
   ASSET_MANIFEST,
+  TICKER_COLLECTIONS,
   registrySummary,
   roomForPath,
   allDestinations,
@@ -295,6 +296,52 @@ test("placeholders are labelled, never presented as final art", () => {
   assert.ok(placeholders.length > 0, "known placeholders should be tracked");
   for (const p of placeholders) {
     assert.equal(p.placeholder, true);
+  }
+});
+
+test("every same-origin asset resolves to a real file in public/", () => {
+  // The manifest used to point at radarcharts.net paths that 404 — the moon
+  // plate, the nebula layer, the Motherland aerial and the RADARRoom interior
+  // were all dead URLs, and nothing caught it because the tests only checked
+  // the *shape* of the string. This walks the filesystem instead.
+  const publicDir = join(process.cwd(), "public");
+  for (const asset of Object.values(ASSET_MANIFEST)) {
+    if (!asset.src.startsWith("/")) continue; // absolute URL — not ours to check
+    const onDisk = join(publicDir, asset.src);
+    assert.ok(
+      existsSync(onDisk),
+      `${asset.id} points at ${asset.src}, which does not exist in public/`,
+    );
+  }
+});
+
+test("ticker collections are mirrored same-origin and their logos resolve", () => {
+  // radarcharts.net sends no Access-Control-Allow-Origin, so fetching
+  // ticker.json cross-origin is blocked and a logo used as a WebGL texture
+  // fails to upload. The whole tree is mirrored into public/assets/tickers/.
+  const publicDir = join(process.cwd(), "public");
+  for (const collection of TICKER_COLLECTIONS) {
+    assert.ok(
+      collection.dataUrl.startsWith("/"),
+      `${collection.id} ticker.json must be same-origin — got ${collection.dataUrl}`,
+    );
+    const jsonPath = join(publicDir, collection.dataUrl);
+    assert.ok(existsSync(jsonPath), `${collection.id} ticker.json missing at ${jsonPath}`);
+
+    const entries = JSON.parse(readFileSync(jsonPath, "utf8")) as Array<{
+      name: string;
+      src: string;
+    }>;
+    assert.equal(
+      entries.length,
+      collection.count,
+      `${collection.id} declares ${collection.count} identities but the JSON has ${entries.length}`,
+    );
+    for (const entry of entries) {
+      // The JSON's own src values are root-relative; assetBase "" keeps them so.
+      const logoPath = join(publicDir, `${collection.assetBase}${entry.src}`);
+      assert.ok(existsSync(logoPath), `${collection.id}/${entry.name} logo missing at ${logoPath}`);
+    }
   }
 });
 

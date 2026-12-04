@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Assistant placeholder">
+  <title>Assistant placeholder</title>
+  <defs>
+    <radialGradient id="g" cx="50%" cy="42%" r="58%">
+      <stop offset="0%" stop-color="#22C55E" stop-opacity="0.95"/>
+      <stop offset="100%" stop-color="#0B1220" stop-opacity="0.98"/>
+    </radialGradient>
+  </defs>
+  <circle cx="32" cy="32" r="30" fill="url(#g)" stroke="#22C55E" stroke-opacity="0.55" stroke-width="1.5"/>
+  <circle cx="32" cy="32" r="21" fill="none" stroke="#22C55E" stroke-opacity="0.28" stroke-width="1"/>
+  <circle cx="32" cy="32" r="4.5" fill="#22C55E"/>
+  <path d="M32 11v6M32 47v6M11 32h6M47 32h6" stroke="#22C55E" stroke-opacity="0.7" stroke-width="1.6" stroke-linecap="round"/>
+</svg>
