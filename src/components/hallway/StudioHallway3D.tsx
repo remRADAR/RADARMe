@@ -1728,6 +1728,14 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
         }
 
         applyPose(pose);
+        const idleMotionActive = !reducedMotion && !flagsRef.current.isOverlayOpen;
+        const idlePhase = (now - mountStart) / 1000;
+        if (idleMotionActive) {
+          // A small camera breath is visible on narrow mobile screens where
+          // the exterior sky/parallax may be outside the current crop.
+          camera.position.y += Math.sin(idlePhase * 0.8) * 0.025;
+          camera.rotation.z = Math.sin(idlePhase * 0.45) * 0.0025;
+        }
 
         for (const rig of doorRigs) {
           const th = hoveredId === rig.door.id ? 1 : 0;
@@ -1780,14 +1788,12 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
         // canvas unless they moved the camera or a bird flyby happened. This
         // subtle parallax/light pulse is cheap, pauses for overlays, and still
         // honors the user's reduced-motion preference.
-        if (!reducedMotion && !flagsRef.current.isOverlayOpen) {
-          const idlePhase = (now - mountStart) / 1000;
+        if (idleMotionActive) {
           const baseCoveIntensity = isDark()
             ? NIGHT_PALETTE.coveIntensity
             : DAY_PALETTE.coveIntensity;
           skyMesh.rotation.y = currentTh * 0.1 + Math.sin(idlePhase * 0.22) * 0.04;
-          coveMat.emissiveIntensity =
-            baseCoveIntensity + Math.sin(idlePhase * 1.1) * 0.12;
+          coveMat.emissiveIntensity = baseCoveIntensity + Math.sin(idlePhase * 1.1) * 0.12;
           needsMore = true;
         } else {
           skyMesh.rotation.y = currentTh * 0.1;
