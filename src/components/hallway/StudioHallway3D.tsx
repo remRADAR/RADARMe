@@ -1775,7 +1775,23 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
         const birdsFlying = updateBirds(now);
         if (birdsFlying) needsMore = true;
 
-        skyMesh.rotation.y = currentTh * 0.1;
+        // Keep the hallway alive after interaction settles. The prior on-demand
+        // loop rendered one frame and then stopped, so visitors saw a static
+        // canvas unless they moved the camera or a bird flyby happened. This
+        // subtle parallax/light pulse is cheap, pauses for overlays, and still
+        // honors the user's reduced-motion preference.
+        if (!reducedMotion && !flagsRef.current.isOverlayOpen) {
+          const idlePhase = (now - mountStart) / 1000;
+          const baseCoveIntensity = isDark()
+            ? NIGHT_PALETTE.coveIntensity
+            : DAY_PALETTE.coveIntensity;
+          skyMesh.rotation.y = currentTh * 0.1 + Math.sin(idlePhase * 0.22) * 0.04;
+          coveMat.emissiveIntensity =
+            baseCoveIntensity + Math.sin(idlePhase * 1.1) * 0.12;
+          needsMore = true;
+        } else {
+          skyMesh.rotation.y = currentTh * 0.1;
+        }
 
         renderFrame();
 
