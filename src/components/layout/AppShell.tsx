@@ -18,7 +18,8 @@ import {
 import { MochiCompanion } from "@/components/mochi/MochiCompanion";
 import { StudioFloorplanMap } from "@/components/hallway/StudioFloorplanMap";
 import { WingPassage3D } from "@/components/hallway/WingPassage3D";
-import { StudioFrameProvider, useStudioFrame } from "@/components/layout/StudioFrameContext";
+import { StudioFrameProvider } from "@/components/layout/StudioFrameProvider";
+import { useStudioFrame } from "@/components/layout/StudioFrameContext";
 import { type StudioDoorway } from "@/config/hallwayRegistry";
 import { studioAudio, type StudioAudioSnapshot } from "@/lib/studioAudio";
 import { useTheme, type ThemeMode } from "@/lib/theme";
@@ -57,7 +58,13 @@ function StudioAppFrame({ children }: { children: ReactNode }) {
 
   const isHallwayHome = pathname === "/";
   const isFullBleedRoute =
-    isHallwayHome || pathname === "/radarmusic" || pathname === "/media" || pathname === "/market";
+    isHallwayHome ||
+    pathname === "/radarmusic" ||
+    pathname === "/media" ||
+    pathname === "/market" ||
+    pathname === "/hub" ||
+    pathname === "/distribution" ||
+    pathname === "/motherland";
   const isDaylight = theme === "light";
 
   useEffect(() => {
