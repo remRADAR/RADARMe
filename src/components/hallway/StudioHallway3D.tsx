@@ -104,6 +104,9 @@ function detectSoftwareWebGL(): boolean {
     const ext = gl.getExtension("WEBGL_debug_renderer_info");
     const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
     const gpu = String(gl.getParameter(param) ?? "");
+    // Safari/iOS enforces a much tighter WebGL-context budget than desktop
+    // Chromium. Release the probe context before creating the real renderer.
+    gl.getExtension("WEBGL_lose_context")?.loseContext();
     softwareGlProbe = /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
     return softwareGlProbe;
   } catch {
