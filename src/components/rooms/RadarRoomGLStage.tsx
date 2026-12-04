@@ -21,7 +21,11 @@ const ROOM_PROPS: Record<RoomPropId, RoomPropMeta> = {
   tv: { id: "tv", label: "RADAR TV screen", to: "/network/tv" },
   vinyl: { id: "vinyl", label: "STAY AKTIV vinyl", to: "/network/playlists" },
   boombox: { id: "boombox", label: "Stereo boombox", to: "/network/discovery", action: "audio" },
-  telephone: { id: "telephone", label: "Rotary telephone — speak to RADAR", to: "/intelligence/chat" },
+  telephone: {
+    id: "telephone",
+    label: "Rotary telephone — speak to RADAR",
+    to: "/intelligence/chat",
+  },
   portrait: { id: "portrait", label: "Framed portrait — RADAR Magazine", to: "/network/magazine" },
 };
 
@@ -52,7 +56,13 @@ function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingCo
   return [canvas, ctx];
 }
 
-function speckle(ctx: CanvasRenderingContext2D, w: number, h: number, count: number, alpha: number) {
+function speckle(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  count: number,
+  alpha: number,
+) {
   for (let i = 0; i < count; i++) {
     const x = Math.random() * w;
     const y = Math.random() * h;
@@ -306,7 +316,10 @@ function RadarRoomGLCanvas() {
     scene.add(ceilingFill);
 
     // ---- Fringed lamp (the room's warm light source) ----
-    const lampPole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.05, 1.25, 10), darkMetalMat);
+    const lampPole = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.035, 0.05, 1.25, 10),
+      darkMetalMat,
+    );
     lampPole.position.set(-4.3, 0.925, -5.4);
     scene.add(lampPole);
     const lampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 0.08, 16), trimMat);

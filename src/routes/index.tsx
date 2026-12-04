@@ -541,11 +541,7 @@ function StudioHallwayPage() {
           role="status"
           aria-live="polite"
           className={`studio-hallway-transition ${
-            enteringDoor.isExit
-              ? "is-exit"
-              : enteringDoor.route === "/radarmusic"
-                ? "is-beam"
-                : ""
+            enteringDoor.isExit ? "is-exit" : enteringDoor.route === "/radarmusic" ? "is-beam" : ""
           }`}
         >
           <div className="space-y-2">
