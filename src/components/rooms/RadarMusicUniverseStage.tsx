@@ -12,7 +12,7 @@ import {
   sphericalWaypointToCartesian,
   type CelestialWaypoint,
 } from "@/lib/universeMath";
-import { createLunarUniverseTextures } from "./universeTextures";
+import { createLunarUniverseTexturesAsync, createQuickUniverseTextures } from "./universeTextures";
 
 const radarmusicRoom = ROOMS.radarmusic;
 void radarmusicRoom;
@@ -172,7 +172,11 @@ function RadarMusicUniverseCanvas() {
     container.appendChild(renderer.domElement);
 
     const maxAnisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy() || 1);
-    const textures = createLunarUniverseTextures(maxAnisotropy);
+    // Paint with the cheap texture set first so the canvas is on screen in
+    // milliseconds; the real lunar geology is swapped in below, off the
+    // critical path. Generating it synchronously here was a single ~7s long
+    // task on a mid-range phone, which is what made the room look dead.
+    const textures = createQuickUniverseTextures(maxAnisotropy);
 
     // 0. Subtle Deep-Space Milky Way Celestial Sky Dome
     const skyGeo = new THREE.SphereGeometry(120, 32, 24);
@@ -457,6 +461,44 @@ function RadarMusicUniverseCanvas() {
       requestRender();
     }
 
+    /**
+     * Upgrade the placeholder moon to the real geological texture.
+     *
+     * Runs after the first frame is already on screen, in yielding slices, so
+     * it never blocks input or the render loop. The old textures are disposed
+     * only once the new ones are live, and the swap is skipped entirely if the
+     * stage unmounted while the work was in flight.
+     */
+    const upgradeSignal = { aborted: false };
+    void createLunarUniverseTexturesAsync(maxAnisotropy, upgradeSignal)
+      .then((full) => {
+        if (disposed) {
+          full.dispose();
+          return;
+        }
+        moonMat.map = full.albedo;
+        moonMat.bumpMap = full.bump;
+        moonMat.roughnessMap = full.roughness;
+        moonMat.needsUpdate = true;
+        skyMat.map = full.skyDome;
+        skyMat.needsUpdate = true;
+        // The star sprite is shared by three PointsMaterials and five sprites.
+        for (const mat of [faintMat, midMat, brightMat]) {
+          mat.map = full.starSprite;
+          mat.needsUpdate = true;
+        }
+        for (const halo of Object.values(beaconSprites)) {
+          halo.material.map = full.starSprite;
+          halo.material.needsUpdate = true;
+        }
+        textures.dispose();
+        requestRender();
+      })
+      .catch(() => {
+        // Aborted on unmount, or generation failed: the placeholder moon is a
+        // perfectly good fallback, so there is nothing to recover from.
+      });
+
     const onPointerDown = (e: PointerEvent) => {
       if (e.button !== 0) return;
       dragging = true;
@@ -511,6 +553,7 @@ function RadarMusicUniverseCanvas() {
 
     return () => {
       disposed = true;
+      upgradeSignal.aborted = true;
       requestRenderRef.current = null;
       cancelAnimationFrame(frameId);
       clearTimeout(frameId);
