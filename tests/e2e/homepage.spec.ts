@@ -89,32 +89,22 @@ test.describe("Music Studio Hallway & Unified Studio Frame", () => {
     await expect(page.locator(".app-footer-wrapper")).toHaveCount(0);
   });
 
-  test("renders The MotherLand Hall in green instead of pink", async ({ page }) => {
+  test("opens MotherLand as the lakeside outside view and stream portal", async ({ page }) => {
     await page.addInitScript(() => {
       sessionStorage.setItem("radarme_welcome_seen", "true");
     });
     await page.goto("/motherland");
-    const roseSpan = page.locator(".motherland-scope .text-rose").first();
-    await expect(roseSpan).toBeVisible({ timeout: 12_000 });
-    // The scope sets --rose to an oklch() green, so getComputedStyle returns
-    // oklch(...) rather than rgb(...). Read the resolved colour and assert on
-    // the hue instead of parsing channels that are no longer rgb.
-    const color = await roseSpan.evaluate((el) => getComputedStyle(el).color);
-    const oklch = color.match(/oklch\(\s*([\d.]+)\s+([\d.]+)\s+([\d.]+)/i);
-    if (oklch) {
-      const hue = Number(oklch[3]);
-      // Green sits around 150deg in oklch; pink/magenta sits near 0-20 or 330+.
-      expect(hue).toBeGreaterThan(100);
-      expect(hue).toBeLessThan(200);
-    } else {
-      const rgb = color.match(/\d+(\.\d+)?/g);
-      expect(rgb).not.toBeNull();
-      if (rgb) {
-        const [r, g, b] = rgb.map(Number);
-        expect(g).toBeGreaterThan(r);
-        expect(g).toBeGreaterThan(b);
-      }
-    }
+    await expect(page.getByTestId("motherland-outside-view")).toBeVisible({ timeout: 12_000 });
+    await expect(page.getByText("Come as you are.")).toBeVisible();
+    await expect(page.getByText("Signals from the sisterhood")).toBeVisible();
+    await expect(page.getByRole("link", { name: /Open the full stream/i })).toHaveAttribute(
+      "href",
+      "/motherland/feed",
+    );
+    await expect(page.getByRole("link", { name: /Enter the circle/i })).toHaveAttribute(
+      "href",
+      "/auth/register",
+    );
   });
 
   test("opens the 2-door hallways for Store & Hub and The RADAR", async ({ page }) => {
