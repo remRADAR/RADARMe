@@ -5,6 +5,9 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
 export default defineConfig(({ command }) => ({
+  // Must stay root-absolute. A relative base ("." or "./") makes the emitted
+  // HTML reference assets as "/./assets/...", which breaks on hosts that do not
+  // normalise the path, and is one of the ways chunk imports start failing.
   base: "/",
   plugins: [
     tailwindcss(),
