@@ -130,7 +130,7 @@ function StudioAppFrame({ children }: { children: ReactNode }) {
 
   return (
     <div
-      className="app-shell studio-global-shell h-dvh w-screen overflow-hidden bg-transparent text-foreground"
+      className="app-shell studio-global-shell h-dvh w-full overflow-hidden bg-transparent text-foreground"
       data-theme-mode={mode}
       data-studio-lighting={isDaylight ? "day" : "night"}
     >
