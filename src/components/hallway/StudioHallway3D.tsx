@@ -1753,12 +1753,26 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
             needsMore = true;
           }
 
-          if (rig.closing && rig.closeAmt < 1) {
-            rig.closeAmt = Math.min(1, rig.closeAmt + dt * 1.65);
-            needsMore = true;
+          if (rig.closing) {
+            if (rig.closeAmt < 1) {
+              rig.closeAmt = Math.min(1, rig.closeAmt + dt * 1.65);
+              needsMore = true;
+            } else {
+              rig.closing = false;
+            }
           }
-          if (rig.opening && rig.openAmt < 1) {
-            rig.openAmt = Math.min(1, rig.openAmt + dt * 1.9);
+          if (rig.opening) {
+            if (rig.openAmt < 1) {
+              rig.openAmt = Math.min(1, rig.openAmt + dt * 1.9);
+              needsMore = true;
+            } else {
+              rig.opening = false;
+            }
+          }
+          // A leaf that swung open re-seats itself once the visitor moves on;
+          // without this decay a cancelled entry left the door frozen open.
+          if (!rig.opening && !rig.closing && rig.openAmt > 0 && focused?.id !== rig.door.id) {
+            rig.openAmt = Math.max(0, rig.openAmt - dt * 1.5);
             needsMore = true;
           }
 
@@ -1766,7 +1780,10 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
           const closedOrAjar = ajarAngle + (0 - ajarAngle) * rig.closeAmt;
           const swingTarget = Math.PI * 0.48;
           const swingDelta = (swingTarget - closedOrAjar) * easeExpoOut(rig.openAmt);
-          rig.leafPivot.rotation.y = closedOrAjar + swingDelta + rig.hover * 0.1 + rig.focus * 0.22;
+          // Once the closing (exit) door sits flush, hover/focus must not
+          // re-crack it open — the shut beat has to stay visibly shut.
+          const idleSwing = (rig.hover * 0.1 + rig.focus * 0.22) * (1 - rig.closeAmt);
+          rig.leafPivot.rotation.y = closedOrAjar + swingDelta + idleSwing;
 
           rig.portalMat.opacity = 0.22 + rig.hover * 0.18 + rig.focus * 0.28 + rig.openAmt * 0.56;
           rig.sconceMat.emissiveIntensity =

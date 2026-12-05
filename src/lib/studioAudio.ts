@@ -192,6 +192,12 @@ class StudioAudioController {
    */
   initAutoPlay() {
     if (typeof window === "undefined") return;
+    // Mount the playlist immediately and attempt playback before any gesture.
+    // Browsers that allow it (high media-engagement desktop profiles) start
+    // the hallway soundtrack right away; everywhere else the first-gesture
+    // unlock below takes over.
+    this.ensureYouTubeFrame();
+    this.youtubeCommand("playVideo");
     if (!this.gestureAttached) {
       this.gestureAttached = true;
       const unlock = () => {
@@ -276,8 +282,18 @@ class StudioAudioController {
     frame.src = `https://www.youtube.com/embed?listType=playlist&list=${this.youtubePlaylistId}&enablejsapi=1&playsinline=1&controls=0&rel=0&origin=${encodeURIComponent(window.location.origin)}`;
     frame.addEventListener("load", () => {
       this.youtubeReady = true;
+      if (this.youtubeLoadTimer !== null) {
+        window.clearTimeout(this.youtubeLoadTimer);
+        this.youtubeLoadTimer = null;
+      }
       this.youtubeCommand("setVolume", [100]);
-      if (this.unlocked && this.playing) this.youtubeCommand("playVideo");
+      // Attempt autoplay regardless of unlock state: allowed where the browser
+      // permits it, silently rejected elsewhere until the gesture unlock.
+      if (this.playing) this.youtubeCommand("playVideo");
+      // The playlist is live, so any Web Audio fallback started while the
+      // frame was loading must stop now — otherwise both sources layer.
+      this.source = "top10radar";
+      this.stopLoop();
       this.emit();
     });
     document.body.appendChild(frame);
@@ -297,6 +313,7 @@ class StudioAudioController {
   private startFallbackIfNeeded() {
     if (this.youtubeReady) {
       this.source = "top10radar";
+      this.stopLoop();
       return;
     }
     this.source = "fallback";
