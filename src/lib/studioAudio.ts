@@ -7,8 +7,9 @@
  * steps inside any studio room or twin-door wing, restoring full presence on
  * return to the gallery.
  *
- * Self-contained Web Audio API synthesis (Rhodes-style warm chords, sub bass,
- * soft brushed pulse) -> zero external audio CDN 404s or autoplay breakage.
+ * The primary source is the owner-supplied Top10RADAR YouTube playlist.
+ * A small Web Audio synth remains as a graceful fallback when the YouTube
+ * player cannot load, while the same hallway/room spatial mix is preserved.
  */
 
 export interface StudioTrack {
@@ -120,6 +121,7 @@ export interface StudioAudioSnapshot {
   muted: boolean;
   ducked: boolean;
   unlocked: boolean;
+  source: "top10radar" | "fallback";
 }
 
 type Listener = (snapshot: StudioAudioSnapshot) => void;
@@ -137,7 +139,14 @@ class StudioAudioController {
   private inHallway = true;
   private unlocked = false;
   private gestureAttached = false;
+  private visibilityAttached = false;
+  private youtubeFrame: HTMLIFrameElement | null = null;
+  private youtubeReady = false;
+  private youtubeLoadTimer: number | null = null;
+  private source: "top10radar" | "fallback" = "top10radar";
   private listeners = new Set<Listener>();
+
+  private readonly youtubePlaylistId = "PLZ_5O41VO5Mk";
 
   getSnapshot(): StudioAudioSnapshot {
     return {
@@ -147,6 +156,7 @@ class StudioAudioController {
       muted: this.muted,
       ducked: !this.inHallway,
       unlocked: this.unlocked,
+      source: this.source,
     };
   }
 
@@ -171,6 +181,7 @@ class StudioAudioController {
   setLocation(inHallway: boolean) {
     if (this.inHallway === inHallway) return;
     this.inHallway = inHallway;
+    this.youtubeCommand("setVolume", [this.muted ? 0 : inHallway ? 100 : 24]);
     this.applyMixTargets();
     this.emit();
   }
@@ -181,28 +192,17 @@ class StudioAudioController {
    */
   initAutoPlay() {
     if (typeof window === "undefined") return;
-    const AudioCtor =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!AudioCtor) return;
-
     if (!this.gestureAttached) {
       this.gestureAttached = true;
       const unlock = () => {
-        this.ensureContext();
-        if (this.ctx && this.ctx.state === "suspended") {
-          void this.ctx.resume().then(() => {
-            this.unlocked = true;
-            this.startLoop();
-            this.applyMixTargets();
-            this.emit();
-          });
-        } else if (this.ctx) {
-          this.unlocked = true;
-          this.startLoop();
-          this.applyMixTargets();
-          this.emit();
-        }
+        this.ensureYouTubeFrame();
+        this.unlocked = true;
+        this.playing = true;
+        this.muted = false;
+        this.youtubeCommand("playVideo");
+        this.startFallbackIfNeeded();
+        this.applyMixTargets();
+        this.emit();
         window.removeEventListener("pointerdown", unlock, true);
         window.removeEventListener("keydown", unlock, true);
         window.removeEventListener("wheel", unlock, true);
@@ -212,61 +212,38 @@ class StudioAudioController {
       window.addEventListener("wheel", unlock, { capture: true, passive: true });
     }
 
-    if (typeof document !== "undefined") {
+    if (!this.visibilityAttached && typeof document !== "undefined") {
+      this.visibilityAttached = true;
       document.addEventListener("visibilitychange", () => {
-        if (!this.ctx) return;
-        if (document.hidden && this.ctx.state === "running") {
-          void this.ctx.suspend();
-        } else if (
-          !document.hidden &&
-          !this.muted &&
-          this.playing &&
-          this.ctx.state === "suspended"
-        ) {
-          void this.ctx.resume();
-        }
+        if (document.hidden) this.youtubeCommand("pauseVideo");
+        else if (!this.muted && this.playing) this.youtubeCommand("playVideo");
       });
-    }
-
-    // Try optimistic creation if browser allows autoplay
-    try {
-      this.ensureContext();
-      if (this.ctx && this.ctx.state === "running") {
-        this.unlocked = true;
-        this.startLoop();
-        this.applyMixTargets();
-        this.emit();
-      }
-    } catch {
-      /* waiting for gesture unlock */
     }
   }
 
   toggleMute() {
-    this.ensureContext();
-    if (this.ctx && this.ctx.state === "suspended") {
-      void this.ctx.resume().then(() => {
-        this.unlocked = true;
-        this.startLoop();
-      });
-    }
+    this.ensureYouTubeFrame();
+    this.unlocked = true;
     this.muted = !this.muted;
+    this.playing = true;
+    this.youtubeCommand(this.muted ? "mute" : "unMute");
+    this.youtubeCommand("setVolume", [this.muted ? 0 : this.inHallway ? 100 : 24]);
+    this.youtubeCommand("playVideo");
+    this.startFallbackIfNeeded();
     this.applyMixTargets();
     this.emit();
   }
 
   togglePlay() {
-    this.ensureContext();
-    if (this.ctx && this.ctx.state === "suspended") {
-      void this.ctx.resume().then(() => {
-        this.unlocked = true;
-      });
-    }
+    this.ensureYouTubeFrame();
+    this.unlocked = true;
     this.playing = !this.playing;
     if (this.playing) {
       this.muted = false;
-      this.startLoop();
+      this.youtubeCommand("playVideo");
+      this.startFallbackIfNeeded();
     } else {
+      this.youtubeCommand("pauseVideo");
       this.stopLoop();
     }
     this.applyMixTargets();
@@ -276,16 +253,56 @@ class StudioAudioController {
   nextTrack(delta: 1 | -1 = 1) {
     this.trackIndex = stepTrackIndex(this.trackIndex, delta, STUDIO_PLAYLIST.length);
     this.barStep = 0;
-    this.ensureContext();
-    if (this.ctx && this.ctx.state === "suspended") {
-      void this.ctx.resume().then(() => {
-        this.unlocked = true;
-      });
-    }
-    if (this.playing && this.ctx?.state === "running") {
-      this.triggerStep();
-    }
+    this.unlocked = true;
+    this.ensureYouTubeFrame();
+    this.youtubeCommand(delta > 0 ? "nextVideo" : "previousVideo");
+    if (this.playing) this.startFallbackIfNeeded();
     this.emit();
+  }
+
+  private ensureYouTubeFrame() {
+    if (typeof document === "undefined" || this.youtubeFrame) return;
+    const frame = document.createElement("iframe");
+    frame.title = "Top10RADAR background playlist";
+    frame.allow = "autoplay; encrypted-media";
+    frame.setAttribute("aria-hidden", "true");
+    frame.tabIndex = -1;
+    frame.style.position = "fixed";
+    frame.style.width = "1px";
+    frame.style.height = "1px";
+    frame.style.opacity = "0.01";
+    frame.style.pointerEvents = "none";
+    frame.style.border = "0";
+    frame.src = `https://www.youtube.com/embed?listType=playlist&list=${this.youtubePlaylistId}&enablejsapi=1&playsinline=1&controls=0&rel=0&origin=${encodeURIComponent(window.location.origin)}`;
+    frame.addEventListener("load", () => {
+      this.youtubeReady = true;
+      this.youtubeCommand("setVolume", [100]);
+      if (this.unlocked && this.playing) this.youtubeCommand("playVideo");
+      this.emit();
+    });
+    document.body.appendChild(frame);
+    this.youtubeFrame = frame;
+    this.youtubeLoadTimer = window.setTimeout(() => {
+      if (!this.youtubeReady) this.source = "fallback";
+      this.emit();
+    }, 7000);
+  }
+
+  private youtubeCommand(func: string, args: unknown[] = []) {
+    const win = this.youtubeFrame?.contentWindow;
+    if (!win) return;
+    win.postMessage(JSON.stringify({ event: "command", func, args }), "https://www.youtube.com");
+  }
+
+  private startFallbackIfNeeded() {
+    if (this.youtubeReady) {
+      this.source = "top10radar";
+      return;
+    }
+    this.source = "fallback";
+    this.ensureContext();
+    if (this.ctx?.state === "suspended") void this.ctx.resume();
+    this.startLoop();
   }
 
   private ensureContext() {
