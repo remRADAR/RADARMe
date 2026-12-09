@@ -2,6 +2,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { createRouter } from "@tanstack/react-router";
 import { RouterErrorComponent, RouterNotFoundComponent } from "@/components/router/RouterFallbacks";
 import { routeTree } from "./routeTree.gen";
+import { RouterErrorComponent, RouterNotFoundComponent } from "./components/router/RouterFallbacks";
 
 /** Parse query strings defensively so malformed or test-only parameters never prevent boot. */
 function parseSearch(search: string): Record<string, string | string[]> {
