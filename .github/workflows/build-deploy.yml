@@ -17,6 +17,10 @@ concurrency:
 env:
   NODE_VERSION: 22
   RENDER_SERVICE_URL: https://radarme.onrender.com
+  # This workflow verifies the Render Node target, so the build must emit the
+  # node-server preset (dist/server/index.mjs). The Cloudflare Worker build
+  # keeps the default cloudflare-module preset.
+  NITRO_PRESET: node-server
 
 jobs:
   build:
