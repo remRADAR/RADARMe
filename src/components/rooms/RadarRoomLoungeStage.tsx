@@ -11,18 +11,19 @@ interface LoungePropMeta {
   tag: string;
   detail: string;
   ctaLabel: string;
-  to?: "/network/tv" | "/network/playlists" | "/network/discovery" | "/network/magazine";
+  to?: "/motherland/feed" | "/network/playlists" | "/network/discovery" | "/network/magazine";
+  externalUrl?: string;
   action?: "mochi" | "audio";
 }
 
 const LOUNGE_PROPS: Record<LoungePropId, LoungePropMeta> = {
   tv: {
     id: "tv",
-    title: "RADAR TV",
+    title: "Community Channel",
     tag: "CRT Television · Channel 01",
-    detail: "Live visual sessions, announcements, and culture broadcasts inside The RADARRoom.",
-    ctaLabel: "Open RADAR TV",
-    to: "/network/tv",
+    detail: "Community updates, conversations, and RADAR programming inside The RADARRoom.",
+    ctaLabel: "Open Community Channel",
+    externalUrl: "https://www.instagram.com/channel/Abb6oZ2Ug1FKhWyh/",
   },
   vinyl: {
     id: "vinyl",
@@ -195,6 +196,59 @@ export function RadarRoomLoungeStage() {
             <ellipse cx="1015" cy="54" rx="34" ry="42" fill="#8b6248" opacity="0.85" />
             <path d="M956,136 Q1025,86 1110,136 Z" fill="#6b442a" opacity="0.72" />
             <rect x="944" y="108" width="178" height="28" fill="#a88c6f" opacity="0.45" />
+          </g>
+
+          {/* Founder icon on the RADARSite Playard wall card */}
+          <g aria-label="RADARSite Playard founder card">
+            <rect
+              x="92"
+              y="118"
+              width="218"
+              height="176"
+              rx="6"
+              fill="#090807"
+              stroke="#b07b2a"
+              strokeWidth="7"
+            />
+            <rect x="105" y="131" width="192" height="150" rx="3" fill="#f4ead8" />
+            <image
+              href="/icons/radarme-source.png"
+              x="118"
+              y="140"
+              width="84"
+              height="84"
+              preserveAspectRatio="xMidYMid meet"
+            />
+            <text
+              x="216"
+              y="170"
+              fill="#6f4517"
+              fontSize="13"
+              fontFamily="monospace"
+              letterSpacing="2"
+            >
+              RADARSITE
+            </text>
+            <text
+              x="216"
+              y="194"
+              fill="#1c1917"
+              fontSize="16"
+              fontWeight="700"
+              fontFamily="sans-serif"
+            >
+              PLAYARD
+            </text>
+            <text
+              x="118"
+              y="258"
+              fill="#6f4517"
+              fontSize="10"
+              fontFamily="monospace"
+              letterSpacing="1.5"
+            >
+              FOUNDER&apos;S CARD
+            </text>
           </g>
 
           {/* Left Mid-Century Cabinet */}
@@ -484,7 +538,15 @@ export function RadarRoomLoungeStage() {
         </div>
 
         <div className="flex shrink-0 items-center gap-2">
-          {activeMeta.to ? (
+          {activeMeta.externalUrl ? (
+            <a
+              href={activeMeta.externalUrl}
+              className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-amber-400 px-4 text-xs font-semibold uppercase tracking-[0.14em] text-stone-950 transition hover:bg-amber-300"
+            >
+              {activeMeta.ctaLabel}
+              <ArrowUpRight size={14} aria-hidden />
+            </a>
+          ) : activeMeta.to ? (
             <Link
               to={activeMeta.to}
               className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-amber-400 px-4 text-xs font-semibold uppercase tracking-[0.14em] text-stone-950 transition hover:bg-amber-300"

@@ -631,10 +631,10 @@ const RADARROOM: EnvironmentRoom = {
   destinations: [
     {
       id: "dest-room-tv",
-      label: "RADAR TV",
-      description: "Broadcast, announcements and artist features.",
-      kind: "internal",
-      to: "/network/tv",
+      label: "Community Channel",
+      description: "Community updates, conversations and RADAR programming on Instagram.",
+      kind: "external",
+      externalUrl: "https://www.instagram.com/channel/Abb6oZ2Ug1FKhWyh/",
       status: "foundation",
     },
     {

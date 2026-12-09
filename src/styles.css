@@ -505,11 +505,45 @@
   transition: opacity 180ms ease;
 }
 
+.radar-site-preloader__brand {
+  display: grid;
+  justify-items: center;
+  gap: 1.5rem;
+  width: min(70vw, 280px);
+}
+
+.radar-site-preloader__brand img {
+  display: block;
+  width: 100%;
+  height: auto;
+  filter: brightness(0) invert(1);
+  opacity: 0.96;
+}
+
+.radar-site-preloader__pulse {
+  display: block;
+  width: 2.75rem;
+  height: 2px;
+  overflow: hidden;
+  background: rgb(247 247 242 / 0.18);
+}
+
+.radar-site-preloader__pulse::after {
+  display: block;
+  width: 45%;
+  height: 100%;
+  content: "";
+  background: #f7f7f2;
+  animation: radar-preloader-pulse 1.15s ease-in-out infinite;
+}
+
 .radar-site-preloader.is-exiting {
   opacity: 0;
 }
 
 .radar-site-preloader__copy {
+  position: absolute;
+  bottom: max(2.5rem, env(safe-area-inset-bottom));
   display: grid;
   gap: 0.65rem;
   justify-items: center;
@@ -533,6 +567,15 @@
   color: rgb(247 247 242 / 0.58);
   font-size: 0.65rem;
   font-weight: 400;
+}
+
+@keyframes radar-preloader-pulse {
+  from {
+    transform: translateX(-140%);
+  }
+  to {
+    transform: translateX(320%);
+  }
 }
 
 .app-footer-wrapper {
@@ -658,6 +701,10 @@
   }
   .radar-site-preloader {
     transition-duration: 0ms;
+  }
+  .radar-site-preloader__pulse::after {
+    animation: none;
+    transform: translateX(60%);
   }
 }
 
@@ -1509,6 +1556,7 @@ body {
   width: 100%;
   height: 100dvh;
   overflow: hidden;
+  overscroll-behavior: none;
   background:
     radial-gradient(
       ellipse 70% 45% at 50% 0%,
@@ -1523,6 +1571,9 @@ body {
   width: 100%;
   overflow-y: auto;
   overflow-x: hidden;
+  overscroll-behavior-y: contain;
+  scroll-behavior: smooth;
+  -webkit-overflow-scrolling: touch;
   padding: max(76px, calc(env(safe-area-inset-top) + 64px)) clamp(16px, 3.2vw, 42px)
     max(112px, calc(env(safe-area-inset-bottom) + 96px));
 }
@@ -1707,7 +1758,7 @@ body {
       ellipse 38% 62% at 50% 42%,
       rgba(214, 233, 255, 0.95),
       rgba(125, 160, 220, 0.35) 45%,
-      transparent 72%,
+      transparent 72%
     ),
     linear-gradient(180deg, rgba(6, 10, 22, 0.92), rgba(2, 4, 10, 0.97));
   animation: studio-beam-entry 1000ms cubic-bezier(0.3, 0, 0.2, 1) both;
@@ -1725,7 +1776,7 @@ body {
     180deg,
     rgba(240, 248, 255, 0.95),
     rgba(147, 197, 253, 0.5) 55%,
-    transparent,
+    transparent
   );
   filter: blur(18px);
   animation: studio-beam-shaft 1000ms cubic-bezier(0.3, 0, 0.2, 1) both;
@@ -1794,7 +1845,9 @@ body {
   ((orientation: portrait) and (max-width: 1100px)),
   ((orientation: landscape) and (max-height: 500px)) {
   .studio-hallway-stage {
-    --u: min(calc(100vw / 420), calc(100dvh / 844));
+    /* Keep visible type at the desktop baseline. Browser page zoom, rather
+       than viewport dimensions, should make text larger. */
+    --u: min(calc(100vw / 1440), calc(100dvh / 900));
   }
 
   /* Mobile: the logo is the anchor of the frame, so it stays large. */
