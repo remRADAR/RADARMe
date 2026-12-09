@@ -11,18 +11,18 @@ interface LoungePropMeta {
   tag: string;
   detail: string;
   ctaLabel: string;
-  to?: "/network/tv" | "/network/playlists" | "/network/discovery" | "/network/magazine";
+  to?: "/motherland/feed" | "/network/playlists" | "/network/discovery" | "/network/magazine";
   action?: "mochi" | "audio";
 }
 
 const LOUNGE_PROPS: Record<LoungePropId, LoungePropMeta> = {
   tv: {
     id: "tv",
-    title: "RADAR TV",
+    title: "Community Channel",
     tag: "CRT Television · Channel 01",
-    detail: "Live visual sessions, announcements, and culture broadcasts inside The RADARRoom.",
-    ctaLabel: "Open RADAR TV",
-    to: "/network/tv",
+    detail: "Community updates, conversations, and RADAR programming inside The RADARRoom.",
+    ctaLabel: "Open Community Channel",
+    to: "/motherland/feed",
   },
   vinyl: {
     id: "vinyl",

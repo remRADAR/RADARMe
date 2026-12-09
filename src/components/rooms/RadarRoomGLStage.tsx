@@ -18,7 +18,7 @@ interface RoomPropMeta {
  * The room itself is the interface: no HUD buttons, no instructional text.
  */
 const ROOM_PROPS: Record<RoomPropId, RoomPropMeta> = {
-  tv: { id: "tv", label: "RADAR TV screen", to: "/network/tv" },
+  tv: { id: "tv", label: "Community Channel television", to: "/motherland/feed" },
   vinyl: { id: "vinyl", label: "STAY AKTIV vinyl", to: "/network/playlists" },
   boombox: { id: "boombox", label: "Stereo boombox", to: "/network/discovery", action: "audio" },
   telephone: {

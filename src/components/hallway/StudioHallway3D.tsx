@@ -802,6 +802,9 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
           transparent: true,
           opacity: 0.42,
           depthWrite: false,
+          polygonOffset: true,
+          polygonOffsetFactor: 2,
+          polygonOffsetUnits: 2,
         }),
       );
       const frameShadowGeo = track(new THREE.PlaneGeometry(outerFrameW + 0.28, outerFrameH + 0.28));
@@ -834,6 +837,9 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
           transparent: true,
           opacity: 0.085,
           depthWrite: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -2,
+          polygonOffsetUnits: -2,
         }),
       );
 
@@ -936,6 +942,7 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
 
         const frameGlass = new THREE.Mesh(frameGlassGeo, frameGlassMat);
         frameGlass.position.set(0, HALLWAY_FRAME_Y, 0.066);
+        frameGlass.renderOrder = 4;
         group.add(frameGlass);
 
         // Overhead brass gallery picture light & soft warm art wash
@@ -963,6 +970,7 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
         );
         const lampWash = new THREE.Mesh(lampWashGeo, lampWashMat);
         lampWash.position.set(0, HALLWAY_FRAME_Y + outerFrameH * 0.28, 0.072);
+        lampWash.renderOrder = 3;
         group.add(lampWash);
 
         scene.add(group);

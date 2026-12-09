@@ -339,16 +339,16 @@ function RoomElementRenderer({ id }: { id: RoomElementId }) {
               />
               <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent" />
               <Link
-                to="/network/tv"
+                to="/motherland/feed"
                 className="absolute bottom-4 left-4 inline-flex min-h-10 items-center gap-2 rounded-full bg-white px-4 text-xs font-semibold text-black"
               >
-                <Play size={13} fill="currentColor" aria-hidden /> Watch RADAR TV
+                <Play size={13} fill="currentColor" aria-hidden /> Open Community Channel
               </Link>
             </div>
             <div className="flex flex-col justify-between p-5">
               <div>
                 <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-gold">
-                  On The RADAR · Broadcast
+                  Community Channel · Broadcast
                 </p>
                 <h3 className="mt-1.5 font-display text-xl font-semibold">
                   Studio Sessions &amp; Live Reels

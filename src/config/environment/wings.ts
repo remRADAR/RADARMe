@@ -7,7 +7,7 @@
  * scattered as unrelated cards.
  *
  * Wing 01 — Store & Hub        : RADARStore (Door A) + RADAR Hub (Door B)
- * Wing 02 — The RADAR          : On The RADAR (external) + The RADARRoom
+ * Wing 02 — RADARKit           : RADARKit (external) + The RADARRoom
  *
  * Every door declares access and status. A door that leaves the building
  * declares `externalUrl`; a door that opens a room declares `to`.
@@ -66,28 +66,27 @@ export const WINGS: EnvironmentWing[] = [
     ],
   },
   {
-    id: "wing-the-radar",
+    id: "wing-radarkit",
     number: "W2",
-    title: "The RADAR",
-    subtitle: "Culture, broadcast and the wider network",
-    description:
-      "Two doors: one leaves for the RADARCharts network, one opens The RADARRoom lounge.",
+    title: "RADARKit & The RADARRoom",
+    subtitle: "Creative operations, culture and community",
+    description: "Two doors: one opens the RADARKit workspace, one opens The RADARRoom lounge.",
     side: "left",
     angle: Math.PI * 1.5,
     accentHex: "#F59E0B",
     returnTo: "hallway",
     doors: [
       {
-        id: "wing-door-on-the-radar",
-        tag: "Door A · External Network",
-        label: "On The RADAR",
-        subtitle: "RADARCharts · radarcharts.net",
-        description: "Leaves RADARMe for the RADARCharts editorial network. Opens in a new tab.",
+        id: "wing-door-radarkit",
+        tag: "Door A · RADARKit",
+        label: "RADARKit",
+        subtitle: "Creative operations workspace",
+        description: "Enters the restricted RADARKit professional studio.",
         accentHex: "#FFFFFF",
-        roomId: "exit",
-        externalUrl: "https://radarcharts.net/ontheradar",
-        access: "public",
-        status: "live",
+        roomId: "distribution",
+        to: "/distribution",
+        access: "restricted",
+        status: "foundation",
       },
       {
         id: "wing-door-radarroom",
@@ -102,7 +101,7 @@ export const WINGS: EnvironmentWing[] = [
         access: "public",
         status: "foundation",
         subLinks: [
-          { label: "RADAR TV", to: "/network/tv" },
+          { label: "Community Channel", to: "/motherland/feed" },
           { label: "Intelligence", to: "/intelligence" },
         ],
       },

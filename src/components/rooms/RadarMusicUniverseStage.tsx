@@ -523,8 +523,9 @@ function RadarMusicUniverseCanvas() {
                 onMouseEnter={() => handleSelectStar(star.id)}
                 onFocus={() => handleSelectStar(star.id)}
                 aria-label={`${star.label} — ${star.subtitle}`}
+                title={`${star.label} — ${star.subtitle}`}
                 data-testid={`galaxy-star-${star.id}`}
-                className="group grid h-6 w-6 place-items-center rounded-full transition-transform duration-200 hover:scale-110 focus-visible:scale-110"
+                className="group relative grid h-6 w-6 place-items-center rounded-full transition-transform duration-200 hover:scale-110 focus-visible:scale-110"
               >
                 {/* Tiny optical pinpoint locked onto the 3D star — no buttons, no labels */}
                 <span
@@ -534,6 +535,12 @@ function RadarMusicUniverseCanvas() {
                       : "h-1.5 w-1.5 bg-white/90 opacity-70 shadow-[0_0_8px_2px_rgba(255,255,255,0.4)] group-hover:opacity-100"
                   }`}
                 />
+                <span
+                  aria-hidden="true"
+                  className={`pointer-events-none absolute left-1/2 top-5 -translate-x-1/2 whitespace-nowrap rounded-full border border-white/15 bg-black/70 px-2 py-1 font-mono text-[9px] uppercase tracking-[0.12em] text-white/85 shadow-lg transition-opacity ${isActive ? "opacity-100" : "opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100"}`}
+                >
+                  {star.label}
+                </span>
               </a>
             </div>
           );
