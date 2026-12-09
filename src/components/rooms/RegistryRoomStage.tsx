@@ -415,7 +415,7 @@ function RegistryRoomGL({ room }: { room: EnvironmentRoom }) {
       if (dest && hs.interaction === "select" && dest.status !== "pending") {
         artifact.userData.hsIndex = index;
         plinth.userData.hsIndex = index;
-        exhibits[exhibits.length - 1].pickables.push(artifact, plinth);
+        exhibit.pickables.push(artifact, plinth);
         pickables.push(artifact, plinth);
       }
       hoverables.push(artifact, plinth);

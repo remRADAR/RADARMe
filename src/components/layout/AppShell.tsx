@@ -16,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import { MochiCompanion } from "@/components/mochi/MochiCompanion";
+import { RadarSitePreloader } from "@/components/loading/RadarSitePreloader";
 import { StudioFloorplanMap } from "@/components/hallway/StudioFloorplanMap";
 import { WingPassage3D } from "@/components/hallway/WingPassage3D";
 import { StudioFrameProvider } from "@/components/layout/StudioFrameProvider";
@@ -55,6 +56,7 @@ function StudioAppFrame({ children }: { children: ReactNode }) {
   } = useStudioFrame();
 
   const [audioSnap, setAudioSnap] = useState<StudioAudioSnapshot>(() => studioAudio.getSnapshot());
+  const [wingEntering, setWingEntering] = useState(false);
 
   const isHallwayHome = pathname === "/";
   const isFullBleedRoute =
@@ -95,7 +97,9 @@ function StudioAppFrame({ children }: { children: ReactNode }) {
       setMapOpen(false);
       setMenuOpen(false);
       if (doorway.entryKind === "wing") {
+        setWingEntering(true);
         setActiveWing(doorway);
+        window.setTimeout(() => setWingEntering(false), 560);
         return;
       }
       setActiveWing(null);
@@ -126,7 +130,7 @@ function StudioAppFrame({ children }: { children: ReactNode }) {
 
   return (
     <div
-      className="app-shell studio-global-shell h-dvh w-screen overflow-hidden bg-transparent text-foreground"
+      className="app-shell studio-global-shell h-dvh w-full overflow-hidden bg-transparent text-foreground"
       data-theme-mode={mode}
       data-studio-lighting={isDaylight ? "day" : "night"}
     >
@@ -169,8 +173,8 @@ function StudioAppFrame({ children }: { children: ReactNode }) {
               onClick={() => studioAudio.toggleMute()}
               aria-label={
                 audioSnap.muted || !audioSnap.playing
-                  ? `Unmute hallway soundtrack (${audioSnap.track.title})`
-                  : `Mute hallway soundtrack (${audioSnap.track.title})`
+                  ? `Play Top10RADAR hallway soundtrack`
+                  : `Mute Top10RADAR hallway soundtrack`
               }
               className="studio-hallway-audio-btn"
               data-testid="studio-audio-mute"
@@ -183,9 +187,13 @@ function StudioAppFrame({ children }: { children: ReactNode }) {
               <span className="studio-hallway-audio-title">
                 {audioSnap.muted || !audioSnap.playing
                   ? "Sound Off"
-                  : audioSnap.ducked
-                    ? `${audioSnap.track.title} · Soft`
-                    : audioSnap.track.title}
+                  : audioSnap.source === "top10radar"
+                    ? audioSnap.ducked
+                      ? "Top10RADAR · Soft"
+                      : "Top10RADAR · YouTube"
+                    : audioSnap.ducked
+                      ? `${audioSnap.track.title} · Soft`
+                      : `${audioSnap.track.title} · Fallback`}
               </span>
             </button>
             <button
@@ -338,6 +346,13 @@ function StudioAppFrame({ children }: { children: ReactNode }) {
           </div>
         </div>
       </div>
+
+      <RadarSitePreloader
+        visible={wingEntering}
+        label="Opening the passage…"
+        detail={activeWing ? `Entering ${activeWing.title}` : undefined}
+        minVisibleMs={420}
+      />
 
       {/* Twin-Door Branch Passageway — enclosed GL corridor with two doors */}
       {activeWing && !mapOpen && (

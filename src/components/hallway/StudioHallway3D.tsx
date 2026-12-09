@@ -104,6 +104,9 @@ function detectSoftwareWebGL(): boolean {
     const ext = gl.getExtension("WEBGL_debug_renderer_info");
     const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
     const gpu = String(gl.getParameter(param) ?? "");
+    // Safari/iOS enforces a much tighter WebGL-context budget than desktop
+    // Chromium. Release the probe context before creating the real renderer.
+    gl.getExtension("WEBGL_lose_context")?.loseContext();
     softwareGlProbe = /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
     return softwareGlProbe;
   } catch {
@@ -261,6 +264,11 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
         0.22,
         140,
       );
+      // Safari/WebKit can preserve a stale camera basis when a canvas is
+      // recreated after a mobile orientation change. Set both explicitly so
+      // the hallway always opens upright.
+      camera.up.set(0, 1, 0);
+      camera.rotation.order = "YXZ";
 
       const pmrem = new THREE.PMREMGenerator(renderer);
       const roomEnv = new RoomEnvironment();
@@ -646,6 +654,9 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
         const r = HALLWAY_R_OUTER - 0.05;
         group.position.set(r * Math.cos(door.angle), 0, r * Math.sin(door.angle));
         group.lookAt(0, 0, 0);
+        // lookAt points the group's -Z axis toward the center. PlaneGeometry's
+        // front face is +Z, so turn the doorway facade around to face visitors.
+        group.rotateY(Math.PI);
 
         const jl = new THREE.Mesh(jambGeo, walnutMat);
         jl.position.set(-0.98, DOOR_HEIGHT / 2, 0.1);
@@ -778,6 +789,13 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
       const frameRigs: FrameRig[] = [];
       const texLoader = new THREE.TextureLoader();
       const texCache = new Map<string, THREE.Texture>();
+      const pendingFrameTextures = new Set(scene3d.frames.map((frame) => frame.imageUrl));
+      let readyReported = false;
+      const reportReady = () => {
+        if (readyReported || pendingFrameTextures.size > 0) return;
+        readyReported = true;
+        cbRef.current.onReady();
+      };
       const artW = HALLWAY_FRAME_W - 0.16;
       const artH = HALLWAY_FRAME_H - 0.18;
       const artTargetAspect = artW / artH;
@@ -794,6 +812,9 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
           transparent: true,
           opacity: 0.42,
           depthWrite: false,
+          polygonOffset: true,
+          polygonOffsetFactor: 2,
+          polygonOffsetUnits: 2,
         }),
       );
       const frameShadowGeo = track(new THREE.PlaneGeometry(outerFrameW + 0.28, outerFrameH + 0.28));
@@ -826,6 +847,9 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
           transparent: true,
           opacity: 0.085,
           depthWrite: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -2,
+          polygonOffsetUnits: -2,
         }),
       );
 
@@ -835,6 +859,8 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
         const r = HALLWAY_R_OUTER - 0.05;
         group.position.set(r * Math.cos(frame.angle), 0, r * Math.sin(frame.angle));
         group.lookAt(0, 0, 0);
+        // Keep artwork, glass, shadow, and picture light on the gallery side.
+        group.rotateY(Math.PI);
 
         const wallShadow = new THREE.Mesh(frameShadowGeo, frameShadowMat);
         wallShadow.position.set(0, HALLWAY_FRAME_Y - 0.02, 0.008);
@@ -902,11 +928,15 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
               (loaded) => {
                 applyCoverFit(loaded, artTargetAspect);
                 artMat.needsUpdate = true;
+                pendingFrameTextures.delete(frame.imageUrl);
+                reportReady();
                 requestRender();
               },
               undefined,
               () => {
                 /* keep blank cream surface gracefully if a texture fails to fetch */
+                pendingFrameTextures.delete(frame.imageUrl);
+                reportReady();
               },
             ),
           );
@@ -928,6 +958,7 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
 
         const frameGlass = new THREE.Mesh(frameGlassGeo, frameGlassMat);
         frameGlass.position.set(0, HALLWAY_FRAME_Y, 0.066);
+        frameGlass.renderOrder = 4;
         group.add(frameGlass);
 
         // Overhead brass gallery picture light & soft warm art wash
@@ -955,6 +986,7 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
         );
         const lampWash = new THREE.Mesh(lampWashGeo, lampWashMat);
         lampWash.position.set(0, HALLWAY_FRAME_Y + outerFrameH * 0.28, 0.072);
+        lampWash.renderOrder = 3;
         group.add(lampWash);
 
         scene.add(group);
@@ -1728,6 +1760,13 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
         }
 
         applyPose(pose);
+        const idleMotionActive = !reducedMotion && !flagsRef.current.isOverlayOpen;
+        const idlePhase = (now - mountStart) / 1000;
+        if (idleMotionActive) {
+          // A small camera breath is visible on narrow mobile screens where
+          // the exterior sky/parallax may be outside the current crop.
+          camera.position.y += Math.sin(idlePhase * 0.8) * 0.025;
+        }
 
         for (const rig of doorRigs) {
           const th = hoveredId === rig.door.id ? 1 : 0;
@@ -1738,12 +1777,26 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
             needsMore = true;
           }
 
-          if (rig.closing && rig.closeAmt < 1) {
-            rig.closeAmt = Math.min(1, rig.closeAmt + dt * 1.65);
-            needsMore = true;
+          if (rig.closing) {
+            if (rig.closeAmt < 1) {
+              rig.closeAmt = Math.min(1, rig.closeAmt + dt * 1.65);
+              needsMore = true;
+            } else {
+              rig.closing = false;
+            }
           }
-          if (rig.opening && rig.openAmt < 1) {
-            rig.openAmt = Math.min(1, rig.openAmt + dt * 1.9);
+          if (rig.opening) {
+            if (rig.openAmt < 1) {
+              rig.openAmt = Math.min(1, rig.openAmt + dt * 1.9);
+              needsMore = true;
+            } else {
+              rig.opening = false;
+            }
+          }
+          // A leaf that swung open re-seats itself once the visitor moves on;
+          // without this decay a cancelled entry left the door frozen open.
+          if (!rig.opening && !rig.closing && rig.openAmt > 0 && focused?.id !== rig.door.id) {
+            rig.openAmt = Math.max(0, rig.openAmt - dt * 1.5);
             needsMore = true;
           }
 
@@ -1751,7 +1804,10 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
           const closedOrAjar = ajarAngle + (0 - ajarAngle) * rig.closeAmt;
           const swingTarget = Math.PI * 0.48;
           const swingDelta = (swingTarget - closedOrAjar) * easeExpoOut(rig.openAmt);
-          rig.leafPivot.rotation.y = closedOrAjar + swingDelta + rig.hover * 0.1 + rig.focus * 0.22;
+          // Once the closing (exit) door sits flush, hover/focus must not
+          // re-crack it open — the shut beat has to stay visibly shut.
+          const idleSwing = (rig.hover * 0.1 + rig.focus * 0.22) * (1 - rig.closeAmt);
+          rig.leafPivot.rotation.y = closedOrAjar + swingDelta + idleSwing;
 
           rig.portalMat.opacity = 0.22 + rig.hover * 0.18 + rig.focus * 0.28 + rig.openAmt * 0.56;
           rig.sconceMat.emissiveIntensity =
@@ -1775,7 +1831,21 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
         const birdsFlying = updateBirds(now);
         if (birdsFlying) needsMore = true;
 
-        skyMesh.rotation.y = currentTh * 0.1;
+        // Keep the hallway alive after interaction settles. The prior on-demand
+        // loop rendered one frame and then stopped, so visitors saw a static
+        // canvas unless they moved the camera or a bird flyby happened. This
+        // subtle parallax/light pulse is cheap, pauses for overlays, and still
+        // honors the user's reduced-motion preference.
+        if (idleMotionActive) {
+          const baseCoveIntensity = isDark()
+            ? NIGHT_PALETTE.coveIntensity
+            : DAY_PALETTE.coveIntensity;
+          skyMesh.rotation.y = currentTh * 0.1 + Math.sin(idlePhase * 0.22) * 0.04;
+          coveMat.emissiveIntensity = baseCoveIntensity + Math.sin(idlePhase * 1.1) * 0.12;
+          needsMore = true;
+        } else {
+          skyMesh.rotation.y = currentTh * 0.1;
+        }
 
         renderFrame();
 
@@ -1839,7 +1909,7 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
       applyPose(pose);
       updateBirds(performance.now());
       renderFrame();
-      cbRef.current.onReady();
+      reportReady();
       requestRender();
 
       return () => {

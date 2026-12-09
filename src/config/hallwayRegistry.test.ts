@@ -39,13 +39,13 @@ test("twin-door wing hallways point to their exact 2 doors", () => {
   }
 });
 
-test("the RADAR wing still points at the live site and the media room", () => {
-  const theRadar = STUDIO_DOORWAYS.find((d) => d.title === "The RADAR");
-  assert.ok(theRadar && theRadar.entryKind === "wing" && theRadar.branchDoors);
-  assert.equal(theRadar.branchDoors[0].label, "On The RADAR");
-  assert.equal(theRadar.branchDoors[0].externalUrl, "https://radarcharts.net/ontheradar");
-  assert.equal(theRadar.branchDoors[1].label, "The RADARRoom");
-  assert.equal(theRadar.branchDoors[1].to, "/media");
+test("the RADARKit wing points at the workspace and the media room", () => {
+  const radarKitWing = STUDIO_DOORWAYS.find((d) => d.title === "RADARKit & The RADARRoom");
+  assert.ok(radarKitWing && radarKitWing.entryKind === "wing" && radarKitWing.branchDoors);
+  assert.equal(radarKitWing.branchDoors[0].label, "RADARKit");
+  assert.equal(radarKitWing.branchDoors[0].to, "/distribution");
+  assert.equal(radarKitWing.branchDoors[1].label, "The RADARRoom");
+  assert.equal(radarKitWing.branchDoors[1].to, "/media");
 });
 
 test("a wing appears exactly once in the hallway", () => {

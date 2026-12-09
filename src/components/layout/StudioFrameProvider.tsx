@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import type { StudioDoorway } from "@/config/hallwayRegistry";
 import type { MatrixScreenAnchor } from "@/components/hallway/StudioHallway3D";
-import { StudioFrameContext, type HallwayFocusRequest } from "./StudioFrameContext";
+import type { StudioDoorway } from "@/config/hallwayRegistry";
+import {
+  StudioFrameContext,
+  type HallwayFocusRequest,
+} from "@/components/layout/StudioFrameContext";
 
 export function StudioFrameProvider({ children }: { children: ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false);

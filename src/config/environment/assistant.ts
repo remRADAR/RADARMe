@@ -2,8 +2,8 @@
  * RADARMe — Intelligence Layer Contract (Phase 0)
  * ===============================================
  *
- * ONE assistant. Not a second chatbot. The existing AIBot is the single
- * intelligence surface; this contract governs how it is mounted into the
+ * ONE assistant. Not a second chatbot. Mochi is the single intelligence
+ * surface; this contract governs how it is mounted into the
  * environment and what it is honestly allowed to claim.
  *
  * Rules encoded here:

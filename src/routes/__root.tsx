@@ -8,14 +8,14 @@ import {
   HeadContent,
   Scripts,
 } from "@tanstack/react-router";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { ThemeProvider } from "../lib/theme";
 import { AuthProvider } from "../lib/auth";
 import { registerRadarMeServiceWorker } from "../lib/register-service-worker";
 import { AppShell } from "../components/layout/AppShell";
-import { FramerOpening } from "../components/opening/FramerOpening";
+import { RadarSitePreloader } from "../components/loading/RadarSitePreloader";
 import { ErrorBoundary } from "../components/ErrorBoundary";
 
 function NotFoundComponent() {
@@ -174,16 +174,20 @@ function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const router = useRouter();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const routerStatus = useRouterState({ select: (s) => s.status });
   const initialPathname = useRef(pathname).current;
-  const [openingComplete, setOpeningComplete] = useState(initialPathname !== "/");
-  const completeOpening = useCallback(() => setOpeningComplete(true), []);
+  const [initialLoading, setInitialLoading] = useState(true);
 
   useEffect(() => {
     registerRadarMeServiceWorker();
   }, []);
   useEffect(() => {
-    if (pathname !== "/") setOpeningComplete(true);
-  }, [pathname]);
+    const timer = window.setTimeout(
+      () => setInitialLoading(false),
+      initialPathname === "/" ? 720 : 420,
+    );
+    return () => window.clearTimeout(timer);
+  }, [initialPathname]);
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Home") return;
@@ -209,7 +213,8 @@ function RootComponent() {
     };
   }, [router]);
 
-  const showOpening = initialPathname === "/" && pathname === "/" && !openingComplete;
+  const showPreloader = initialLoading || routerStatus === "pending";
+  const preloaderLabel = pathname === "/" ? "Tuning the signal…" : "Loading RADAR Studio…";
   return (
     <ErrorBoundary>
       <QueryClientProvider client={queryClient}>
@@ -220,7 +225,7 @@ function RootComponent() {
                 <Outlet />
               </div>
             </AppShell>
-            {showOpening && <FramerOpening onComplete={completeOpening} />}
+            <RadarSitePreloader visible={showPreloader} label={preloaderLabel} minVisibleMs={260} />
           </AuthProvider>
         </ThemeProvider>
       </QueryClientProvider>

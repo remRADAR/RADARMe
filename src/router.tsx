@@ -1,5 +1,6 @@
 import { QueryClient } from "@tanstack/react-query";
-import { createRouter, type ErrorComponentProps } from "@tanstack/react-router";
+import { createRouter } from "@tanstack/react-router";
+import { RouterErrorComponent, RouterNotFoundComponent } from "@/components/router/RouterFallbacks";
 import { routeTree } from "./routeTree.gen";
 import { RouterErrorComponent, RouterNotFoundComponent } from "./components/router/RouterFallbacks";
 

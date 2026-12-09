@@ -1,6 +1,6 @@
 import { createContext, useContext } from "react";
-import type { StudioDoorway } from "@/config/hallwayRegistry";
 import type { MatrixScreenAnchor } from "@/components/hallway/StudioHallway3D";
+import type { StudioDoorway } from "@/config/hallwayRegistry";
 
 export interface HallwayFocusRequest {
   doorwayId: string;

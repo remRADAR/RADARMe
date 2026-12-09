@@ -7,12 +7,13 @@
  * tapped. Replaces the RADARMatrix call-matrix integration as the app's AI
  * system.
  *
- * The figure itself is the vendored Framer component; everything around it —
- * the frame, the growth, the chat, the season/time dressing — is ours.
+ * The figure and its motion are local RADARMe code; everything around it — the
+ * frame, the growth, the chat, the season/time dressing — is ours as well.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MochiFigure } from "@/components/mochi/MochiFigure";
+import { askMochiServer } from "@/lib/mochi.functions";
 import {
   appearanceForDate,
   msUntilNextChange,
@@ -32,13 +33,8 @@ export interface MochiMessage {
 }
 
 /**
- * Mochi's local reply engine.
- *
- * This is deliberately a *local* responder, not a model call: the app has no
- * assistant backend wired yet (RADARKit is still in progress), and a chatbox
- * that silently pretends to be an LLM would be a lie. It answers what it can
- * from the app's own registry — where things are, what the hallway is, what
- * time it is — and says plainly when a question needs the real assistant.
+ * Local fallback for when the RADARMatrix server is unavailable or not
+ * configured. It answers what it can from the app's own registry.
  */
 function replyTo(input: string, appearance: MochiAppearance): string {
   const q = input.toLowerCase().trim();
@@ -91,6 +87,7 @@ export function MochiCompanion({ className }: MochiCompanionProps) {
   const [draft, setDraft] = useState("");
   const [smiling, setSmiling] = useState(false);
   const [touched, setTouched] = useState(false);
+  const [matrixConnected, setMatrixConnected] = useState<boolean | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -150,24 +147,37 @@ export function MochiCompanion({ className }: MochiCompanionProps) {
     return () => window.removeEventListener("radarme:open-mochi", onOpenEvent);
   }, []);
 
-  const send = useCallback(() => {
+  const send = useCallback(async () => {
     const text = draft.trim();
     if (!text) return;
     const now = Date.now();
     setMessages((prev) => [...prev, { id: `you-${now}`, role: "you", text, at: now }]);
     setDraft("");
-    // A beat of "thinking" so the reply doesn't snap in unnaturally.
-    setTimeout(() => {
+
+    try {
+      const result = await askMochiServer({ data: { input: text } });
+      const radar = result.radarMatrix;
+      setMatrixConnected(radar.connected);
+      const assignments = radar.route?.assignments
+        ?.map((assignment) => assignment.name || assignment.agentId)
+        .filter(Boolean);
+      const routeReply = radar.connected
+        ? assignments && assignments.length > 0
+          ? `RADARMatrix is online. I routed that through ${assignments.join(" and ")}. I can use the workspace context to help with the next step.`
+          : `RADARMatrix is online for workspace ${radar.context?.workspaceId || "the current workspace"}. I have the building context, but that request needs a more specific route.`
+        : replyTo(text, appearance);
+
       setMessages((prev) => [
         ...prev,
-        {
-          id: `mochi-${now}`,
-          role: "mochi",
-          text: replyTo(text, appearance),
-          at: Date.now(),
-        },
+        { id: `mochi-${now}`, role: "mochi", text: routeReply, at: Date.now() },
       ]);
-    }, 420);
+    } catch {
+      setMatrixConnected(false);
+      setMessages((prev) => [
+        ...prev,
+        { id: `mochi-${now}`, role: "mochi", text: replyTo(text, appearance), at: Date.now() },
+      ]);
+    }
   }, [draft, appearance]);
 
   const toggle = useCallback(() => {
@@ -208,7 +218,10 @@ export function MochiCompanion({ className }: MochiCompanionProps) {
               <span className="mochi-panel__dot" aria-hidden="true" />
               <div>
                 <strong>Mochi</strong>
-                <span className="mochi-panel__sub">{appearance.label}</span>
+                <span className="mochi-panel__sub">
+                  {appearance.label}
+                  {matrixConnected === true ? " · RADARMatrix online" : ""}
+                </span>
               </div>
             </div>
             <button
