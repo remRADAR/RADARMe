@@ -199,6 +199,7 @@ class StudioAudioController {
         this.unlocked = true;
         this.playing = true;
         this.muted = false;
+        this.youtubeCommand("unMute");
         this.youtubeCommand("playVideo");
         this.startFallbackIfNeeded();
         this.applyMixTargets();
@@ -215,8 +216,13 @@ class StudioAudioController {
     if (!this.visibilityAttached && typeof document !== "undefined") {
       this.visibilityAttached = true;
       document.addEventListener("visibilitychange", () => {
-        if (document.hidden) this.youtubeCommand("pauseVideo");
-        else if (!this.muted && this.playing) this.youtubeCommand("playVideo");
+        if (document.hidden) {
+          this.youtubeCommand("pauseVideo");
+          this.stopLoop();
+        } else if (!this.muted && this.playing) {
+          this.youtubeCommand("playVideo");
+          if (this.source === "fallback") this.startFallbackIfNeeded();
+        }
       });
     }
   }
@@ -273,11 +279,21 @@ class StudioAudioController {
     frame.style.opacity = "0.01";
     frame.style.pointerEvents = "none";
     frame.style.border = "0";
-    frame.src = `https://www.youtube.com/embed?listType=playlist&list=${this.youtubePlaylistId}&enablejsapi=1&playsinline=1&controls=0&rel=0&origin=${encodeURIComponent(window.location.origin)}`;
+    frame.src = `https://www.youtube.com/embed?listType=playlist&list=${this.youtubePlaylistId}&enablejsapi=1&autoplay=1&mute=1&playsinline=1&controls=0&rel=0&origin=${encodeURIComponent(window.location.origin)}`;
     frame.addEventListener("load", () => {
       this.youtubeReady = true;
+      if (this.youtubeLoadTimer !== null) {
+        window.clearTimeout(this.youtubeLoadTimer);
+        this.youtubeLoadTimer = null;
+      }
       this.youtubeCommand("setVolume", [100]);
-      if (this.unlocked && this.playing) this.youtubeCommand("playVideo");
+      if (this.unlocked && this.playing && !this.muted) {
+        this.youtubeCommand("unMute");
+        this.youtubeCommand("playVideo");
+      }
+      // The synth is only a load-time fallback. Never layer it under YouTube.
+      this.stopLoop();
+      this.source = "top10radar";
       this.emit();
     });
     document.body.appendChild(frame);

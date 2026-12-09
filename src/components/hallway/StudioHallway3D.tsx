@@ -654,6 +654,9 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
         const r = HALLWAY_R_OUTER - 0.05;
         group.position.set(r * Math.cos(door.angle), 0, r * Math.sin(door.angle));
         group.lookAt(0, 0, 0);
+        // lookAt points the group's -Z axis toward the center. PlaneGeometry's
+        // front face is +Z, so turn the doorway facade around to face visitors.
+        group.rotateY(Math.PI);
 
         const jl = new THREE.Mesh(jambGeo, walnutMat);
         jl.position.set(-0.98, DOOR_HEIGHT / 2, 0.1);
@@ -849,6 +852,8 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
         const r = HALLWAY_R_OUTER - 0.05;
         group.position.set(r * Math.cos(frame.angle), 0, r * Math.sin(frame.angle));
         group.lookAt(0, 0, 0);
+        // Keep artwork, glass, shadow, and picture light on the gallery side.
+        group.rotateY(Math.PI);
 
         const wallShadow = new THREE.Mesh(frameShadowGeo, frameShadowMat);
         wallShadow.position.set(0, HALLWAY_FRAME_Y - 0.02, 0.008);
