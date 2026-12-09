@@ -10,6 +10,7 @@ interface RoomPropMeta {
   id: RoomPropId;
   label: string;
   to?: string;
+  externalUrl?: string;
   action?: "mochi" | "audio";
 }
 
@@ -18,7 +19,11 @@ interface RoomPropMeta {
  * The room itself is the interface: no HUD buttons, no instructional text.
  */
 const ROOM_PROPS: Record<RoomPropId, RoomPropMeta> = {
-  tv: { id: "tv", label: "Community Channel television", to: "/motherland/feed" },
+  tv: {
+    id: "tv",
+    label: "Community Channel television",
+    externalUrl: "https://www.instagram.com/channel/Abb6oZ2Ug1FKhWyh/",
+  },
   vinyl: { id: "vinyl", label: "STAY AKTIV vinyl", to: "/network/playlists" },
   boombox: { id: "boombox", label: "Stereo boombox", to: "/network/discovery", action: "audio" },
   telephone: {
@@ -455,6 +460,26 @@ function RadarRoomGLCanvas() {
 
     // ---- Ticker Wall (registry hotspot hs-room-ticker, hover-only) ----
     const tickerTextures: THREE.Texture[] = [];
+    const founderCardFrame = new THREE.Mesh(new THREE.BoxGeometry(1.72, 1.48, 0.1), trimMat);
+    founderCardFrame.position.set(-4.3, 1.55, -6.91);
+    scene.add(founderCardFrame);
+    const founderCardMat = new THREE.MeshBasicMaterial({ color: 0xf4ead8 });
+    const founderCard = new THREE.Mesh(new THREE.PlaneGeometry(1.48, 1.24), founderCardMat);
+    founderCard.position.set(-4.3, 1.55, -6.84);
+    scene.add(founderCard);
+    const founderCardLoader = new THREE.TextureLoader();
+    founderCardLoader.load(
+      "/icons/radarme-source.png",
+      (tex) => {
+        tex.colorSpace = THREE.SRGBColorSpace;
+        founderCardMat.map = tex;
+        founderCardMat.needsUpdate = true;
+        tickerTextures.push(tex);
+      },
+      undefined,
+      () => {},
+    );
+
     const tickerBand = new THREE.Mesh(
       new THREE.PlaneGeometry(8.4, 1.05),
       new THREE.MeshStandardMaterial({ color: 0x0d0a07, roughness: 0.35, metalness: 0.25 }),
@@ -560,6 +585,9 @@ function RadarRoomGLCanvas() {
       }
       if (meta.to) {
         void navigateRef.current({ to: meta.to });
+      }
+      if (meta.externalUrl) {
+        window.location.assign(meta.externalUrl);
       }
     }
 

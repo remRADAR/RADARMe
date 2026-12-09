@@ -632,9 +632,9 @@ const RADARROOM: EnvironmentRoom = {
     {
       id: "dest-room-tv",
       label: "Community Channel",
-      description: "Community updates, conversations and RADAR programming.",
-      kind: "internal",
-      to: "/motherland/feed",
+      description: "Community updates, conversations and RADAR programming on Instagram.",
+      kind: "external",
+      externalUrl: "https://www.instagram.com/channel/Abb6oZ2Ug1FKhWyh/",
       status: "foundation",
     },
     {
