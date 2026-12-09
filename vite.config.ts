@@ -16,7 +16,16 @@ export default defineConfig(({ command }) => ({
       // generated wrangler config that merges the root wrangler.json (D1
       // binding, compatibility flags). The deploy job in
       // .github/workflows/build-deploy.yml wires it up.
-      preset: command === "build" ? "cloudflare-module" : "node-server",
+      // The preset is env-overridable so one repo can serve two targets:
+      //   - Cloudflare Workers (production radarcharts.net): the default
+      //     cloudflare-module on `vite build`.
+      //   - Render Node web service (radarme.onrender.com): set
+      //     NITRO_PRESET=node-server, which emits dist/server/index.mjs
+      //     for `npm start`.
+      // Without this, a cloudflare-module build has no dist/server/index.mjs
+      // and Render's `node dist/server/index.mjs` exits immediately.
+      preset:
+        process.env.NITRO_PRESET || (command === "build" ? "cloudflare-module" : "node-server"),
       // Generate dist/server/wrangler.json + .wrangler/deploy/config.json at
       // build time (merging the root wrangler.json), with native Node.js
       // compatibility for the worker (node:crypto scrypt, process.env).
