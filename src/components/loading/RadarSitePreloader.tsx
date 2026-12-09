@@ -77,6 +77,16 @@ export function RadarSitePreloader({
       aria-label={label}
       data-testid="radar-site-preloader"
     >
+      <div className="radar-site-preloader__brand" aria-hidden="true">
+        <img
+          src="/media/brand/stay-aktiv-wordmark.svg"
+          alt=""
+          width={280}
+          height={96}
+          decoding="async"
+        />
+        <span className="radar-site-preloader__pulse" />
+      </div>
       <div className="radar-site-preloader__copy">
         <p>{label}</p>
         {detail ? <span>{detail}</span> : null}

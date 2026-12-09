@@ -789,6 +789,13 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
       const frameRigs: FrameRig[] = [];
       const texLoader = new THREE.TextureLoader();
       const texCache = new Map<string, THREE.Texture>();
+      const pendingFrameTextures = new Set(scene3d.frames.map((frame) => frame.imageUrl));
+      let readyReported = false;
+      const reportReady = () => {
+        if (readyReported || pendingFrameTextures.size > 0) return;
+        readyReported = true;
+        cbRef.current.onReady();
+      };
       const artW = HALLWAY_FRAME_W - 0.16;
       const artH = HALLWAY_FRAME_H - 0.18;
       const artTargetAspect = artW / artH;
@@ -921,11 +928,15 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
               (loaded) => {
                 applyCoverFit(loaded, artTargetAspect);
                 artMat.needsUpdate = true;
+                pendingFrameTextures.delete(frame.imageUrl);
+                reportReady();
                 requestRender();
               },
               undefined,
               () => {
                 /* keep blank cream surface gracefully if a texture fails to fetch */
+                pendingFrameTextures.delete(frame.imageUrl);
+                reportReady();
               },
             ),
           );
@@ -1881,7 +1892,7 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
       applyPose(pose);
       updateBirds(performance.now());
       renderFrame();
-      cbRef.current.onReady();
+      reportReady();
       requestRender();
 
       return () => {

@@ -66,6 +66,41 @@ export class BoundedCache<K, V> {
 }
 
 const warmedUrls = new BoundedCache<string, true>(48);
+const imageWarmups = new Map<string, Promise<void>>();
+
+/** Resolve after browser image decoding completes, without blocking forever. */
+function warmImage(url: string): Promise<void> {
+  const existing = imageWarmups.get(url);
+  if (existing) return existing;
+  const promise = new Promise<void>((resolve) => {
+    if (typeof window === "undefined" || typeof Image === "undefined") {
+      resolve();
+      return;
+    }
+    const img = new Image();
+    img.decoding = "async";
+    img.onload = () => {
+      void img
+        .decode()
+        .catch(() => undefined)
+        .finally(resolve);
+    };
+    img.onerror = () => resolve();
+    img.src = url;
+  });
+  imageWarmups.set(url, promise);
+  return promise;
+}
+
+/** Warm the initial hallway art and brand marks before the scene opens. */
+export function warmHallwayResources(frameUrls: string[]): Promise<void> {
+  const urls = [
+    "/media/brand/stay-aktiv-mark.webp",
+    "/media/brand/stay-aktiv-wordmark.svg",
+    ...new Set(frameUrls),
+  ];
+  return Promise.all(urls.map(warmImage)).then(() => undefined);
+}
 
 /**
  * Safely warm critical images for an opened or upcoming room without ever
@@ -79,9 +114,7 @@ export function warmRoomResources(route?: string): string[] {
   for (const url of urls) {
     if (warmedUrls.has(url)) continue;
     warmedUrls.set(url, true);
-    const img = new Image();
-    img.decoding = "async";
-    img.src = url;
+    void warmImage(url);
   }
   return urls;
 }

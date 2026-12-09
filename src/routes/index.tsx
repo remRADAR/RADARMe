@@ -25,7 +25,7 @@ import {
   type SceneDoor,
   type SceneFrame,
 } from "@/config/hallwayScene";
-import { warmRoomResources } from "@/lib/appCache";
+import { warmHallwayResources, warmRoomResources } from "@/lib/appCache";
 import { loadHallwayMemory, saveHallwayMemory } from "@/lib/hallwayState";
 import { STUDIO_DOORWAYS } from "@/config/hallwayRegistry";
 import { useTheme } from "@/lib/theme";
@@ -98,8 +98,13 @@ function StudioHallwayPage() {
   }, []);
 
   useEffect(() => {
+    const scene = buildHallwayScene();
+    void warmHallwayResources(scene.frames.map((frame) => frame.imageUrl));
+  }, []);
+
+  useEffect(() => {
     if (!ready) return;
-    const timer = window.setTimeout(() => setVeilGone(true), reducedMotion ? 10 : 900);
+    const timer = window.setTimeout(() => setVeilGone(true), reducedMotion ? 10 : 120);
     return () => window.clearTimeout(timer);
   }, [ready, reducedMotion]);
 
@@ -258,6 +263,13 @@ function StudioHallwayPage() {
           onReady={handleReady}
         />
       </ErrorBoundary>
+
+      <RadarSitePreloader
+        visible={!ready}
+        label="Tuning the signal…"
+        detail="Loading the full RADARMe project"
+        minVisibleMs={260}
+      />
 
       {/* Load transition veil */}
       {!veilGone && (
