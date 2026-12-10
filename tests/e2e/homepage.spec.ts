@@ -120,6 +120,9 @@ test.describe("Music Studio Hallway & Unified Studio Frame", () => {
     }
   });
 
+  test("opens the 2-door hallways for Store & Hub and RADARKit & The RADARRoom", async ({
+    page,
+  }) => {
   test("opens the 2-door hallways for Store & Hub and The RADAR", async ({ page }) => {
     test.slow();
     await enterHallway(page);
@@ -134,9 +137,16 @@ test.describe("Music Studio Hallway & Unified Studio Frame", () => {
     // Open Store & Hub -> 2 doors (RADARStore, RADAR Hub)
     await page.getByTestId("hallway-map-tab").click();
     await page
+      .locator("article", { hasText: "Store & Hub" })
       .getByRole("button", { name: /Open Hallway/i })
-      .first()
       .click();
+    // 1b70ca1 replaced the TwinDoorHallway DOM overlay with the WingPassage3D
+    // GL corridor (wing-passage-gl), which falls back to a DOM dialog
+    // (wing-passage-fallback) when WebGL is unavailable. Both expose the two
+    // branch doors as text.
+    const wingDialog = page
+      .getByTestId("wing-passage-gl")
+      .or(page.getByTestId("wing-passage-fallback"));
     await expect(wingDialog).toBeVisible();
     await expect(wingDialog.getByRole("button", { name: "RADARStore" })).toBeAttached();
     await expect(wingDialog.getByRole("button", { name: "RADAR Hub" })).toBeAttached();
@@ -145,13 +155,18 @@ test.describe("Music Studio Hallway & Unified Studio Frame", () => {
     await page.keyboard.press("Escape");
     await expect(wingDialog).toBeHidden();
 
-    // Open The RADAR -> 2 doors (On The RADAR -> radarcharts.net, The RADARRoom)
+    // Return to the main hallway (Escape — the sr-only return button sits
+    // under the HUD overlay), then open the second 2-door wing
+    // (RADARKit -> /distribution, The RADARRoom -> /media)
+    await page.keyboard.press("Escape");
     await page.getByTestId("hallway-map-tab").click();
     await page
+      .locator("article", { hasText: "RADARKit & The RADARRoom" })
       .getByRole("button", { name: /Open Hallway/i })
-      .nth(1)
       .click();
     await expect(wingDialog).toBeVisible();
+    await expect(wingDialog).toContainText("RADARKit");
+    await expect(wingDialog).toContainText("The RADARRoom");
     await expect(wingDialog.locator('a[href="https://radarcharts.net/ontheradar"]')).toBeAttached();
     await expect(wingDialog.getByRole("button", { name: "The RADARRoom" })).toBeAttached();
   });
