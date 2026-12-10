@@ -98,8 +98,11 @@ function StudioHallwayPage() {
   }, []);
 
   useEffect(() => {
-    const scene = buildHallwayScene();
-    void warmHallwayResources(scene.frames.map((frame) => frame.imageUrl));
+    // Only the two brand marks are warmed up front. The artwork wall is owned
+    // by StudioHallway3D, which loads it progressively and prioritised by what
+    // the visitor can actually see. Warm every frame here as well and all 24
+    // pieces were fetched twice, competing with the scene build on first paint.
+    warmHallwayResources([]);
   }, []);
 
   useEffect(() => {
