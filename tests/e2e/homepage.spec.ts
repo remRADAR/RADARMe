@@ -59,6 +59,9 @@ test.describe("Music Studio Hallway & Unified Studio Frame", () => {
   test("displays the registry doorways in Map view, supports two-step reveal into RADARMusic Distribution Services, and preserves unified Studio Frame on opened rooms", async ({
     page,
   }) => {
+    // Hallway canvas mount + Vite dev-server cold transform of the target
+    // route easily exceed the default 30s budget on CI runners.
+    test.slow();
     await enterHallway(page);
 
     await page.getByTestId("hallway-map-tab").click();
@@ -79,8 +82,8 @@ test.describe("Music Studio Hallway & Unified Studio Frame", () => {
     await expect(page.getByTestId("door-reveal-panel")).toContainText("RADARMusic");
 
     await page.getByRole("button", { name: /Enter RADARMusic/i }).click();
-    await expect(page).toHaveURL(/\/radarmusic/, { timeout: 12_000 });
-    await expect(page.locator(".radar-visual-stage")).toBeVisible({ timeout: 12_000 });
+    await expect(page).toHaveURL(/\/radarmusic/, { timeout: 20_000 });
+    await expect(page.locator(".radar-visual-stage")).toBeVisible({ timeout: 20_000 });
 
     // Opened room keeps floating STAY AKTIV logo, HALLWAY | MAP, and zero legacy footer/header
     await expect(page.getByTestId("studio-floating-logo")).toBeVisible();
@@ -120,7 +123,16 @@ test.describe("Music Studio Hallway & Unified Studio Frame", () => {
   test("opens the 2-door hallways for Store & Hub and RADARKit & The RADARRoom", async ({
     page,
   }) => {
+  test("opens the 2-door hallways for Store & Hub and The RADAR", async ({ page }) => {
+    test.slow();
     await enterHallway(page);
+
+    // WS-1: wing hallways render as an enclosed GL corridor (WingPassage3D),
+    // not the removed TwinDoorHallway DOM overlay. The door labels stay
+    // reachable through the passage's screen-reader nav.
+    const wingDialog = page
+      .getByTestId("wing-passage-gl")
+      .or(page.getByTestId("wing-passage-fallback"));
 
     // Open Store & Hub -> 2 doors (RADARStore, RADAR Hub)
     await page.getByTestId("hallway-map-tab").click();
@@ -136,8 +148,12 @@ test.describe("Music Studio Hallway & Unified Studio Frame", () => {
       .getByTestId("wing-passage-gl")
       .or(page.getByTestId("wing-passage-fallback"));
     await expect(wingDialog).toBeVisible();
-    await expect(wingDialog).toContainText("RADARStore");
-    await expect(wingDialog).toContainText("RADAR Hub");
+    await expect(wingDialog.getByRole("button", { name: "RADARStore" })).toBeAttached();
+    await expect(wingDialog.getByRole("button", { name: "RADAR Hub" })).toBeAttached();
+
+    // Escape returns to the main hallway.
+    await page.keyboard.press("Escape");
+    await expect(wingDialog).toBeHidden();
 
     // Return to the main hallway (Escape — the sr-only return button sits
     // under the HUD overlay), then open the second 2-door wing
@@ -151,6 +167,8 @@ test.describe("Music Studio Hallway & Unified Studio Frame", () => {
     await expect(wingDialog).toBeVisible();
     await expect(wingDialog).toContainText("RADARKit");
     await expect(wingDialog).toContainText("The RADARRoom");
+    await expect(wingDialog.locator('a[href="https://radarcharts.net/ontheradar"]')).toBeAttached();
+    await expect(wingDialog.getByRole("button", { name: "The RADARRoom" })).toBeAttached();
   });
 
   test("opens the Mochi companion chat and closes it again", async ({ page }) => {

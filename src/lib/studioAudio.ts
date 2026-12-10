@@ -192,6 +192,12 @@ class StudioAudioController {
    */
   initAutoPlay() {
     if (typeof window === "undefined") return;
+    // Mount the playlist immediately and attempt playback before any gesture.
+    // Browsers that allow it (high media-engagement desktop profiles) start
+    // the hallway soundtrack right away; everywhere else the first-gesture
+    // unlock below takes over.
+    this.ensureYouTubeFrame();
+    this.youtubeCommand("playVideo");
     if (!this.gestureAttached) {
       this.gestureAttached = true;
       const unlock = () => {
@@ -313,6 +319,7 @@ class StudioAudioController {
   private startFallbackIfNeeded() {
     if (this.youtubeReady) {
       this.source = "top10radar";
+      this.stopLoop();
       return;
     }
     this.source = "fallback";
