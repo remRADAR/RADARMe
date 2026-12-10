@@ -120,9 +120,6 @@ test.describe("Music Studio Hallway & Unified Studio Frame", () => {
     }
   });
 
-  test("opens the 2-door hallways for Store & Hub and RADARKit & The RADARRoom", async ({
-    page,
-  }) => {
   test("opens the 2-door hallways for Store & Hub and The RADAR", async ({ page }) => {
     test.slow();
     await enterHallway(page);
