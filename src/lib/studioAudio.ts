@@ -192,12 +192,13 @@ class StudioAudioController {
    */
   initAutoPlay() {
     if (typeof window === "undefined") return;
-    // Mount the playlist immediately and attempt playback before any gesture.
-    // Browsers that allow it (high media-engagement desktop profiles) start
-    // the hallway soundtrack right away; everywhere else the first-gesture
-    // unlock below takes over.
-    this.ensureYouTubeFrame();
-    this.youtubeCommand("playVideo");
+    // Do NOT mount the YouTube iframe here. The playlist embed is a large
+    // third-party payload (its own JS, player, ad and thumbnail requests) and
+    // mounting it at page load competed with the hallway's WebGL scene and its
+    // artwork textures for bandwidth and main-thread time — measured at ~13s
+    // for a single request. The iframe is now created on the first real user
+    // gesture (or on an explicit audio control use), which is also the moment
+    // browsers lift the autoplay gate, so nothing audible is lost.
     if (!this.gestureAttached) {
       this.gestureAttached = true;
       const unlock = () => {
