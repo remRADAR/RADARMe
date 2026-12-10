@@ -135,6 +135,33 @@ function applyCoverFit(tex: THREE.Texture, targetAspect: number) {
   tex.needsUpdate = true;
 }
 
+/**
+ * How many artwork textures may be in flight at once.
+ *
+ * The hallway hangs 24 pieces (~2.3 MB). Requesting all of them simultaneously
+ * saturated the connection on slow links and left the scene unable to settle,
+ * which is what made the app feel like it was not loading.
+ */
+const FRAME_TEXTURE_CONCURRENCY = 4;
+
+/** Frames near the visitor that must resolve before the hallway is revealed. */
+const FRAME_TEXTURE_PRIORITY_COUNT = 4;
+
+/**
+ * Hard ceiling on the preload hand-off. Whatever is still outstanding after
+ * this is streamed in behind the already-visible scene, so a stalled request
+ * can never hold the reveal.
+ */
+const FRAME_TEXTURE_READY_TIMEOUT_MS = 2500;
+
+/** Shortest angular distance between two wall angles, in radians. */
+function angleDistance(a: number, b: number) {
+  const twoPi = Math.PI * 2;
+  let d = Math.abs(a - b) % twoPi;
+  if (d > Math.PI) d = twoPi - d;
+  return d;
+}
+
 export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DProps>(
   function StudioHallway3D(props, ref) {
     const {
@@ -791,10 +818,39 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
       const texCache = new Map<string, THREE.Texture>();
       const pendingFrameTextures = new Set(scene3d.frames.map((frame) => frame.imageUrl));
       let readyReported = false;
+      // Frames nearest the visitor's entry angle resolve first, so the wall the
+      // scene opens on is complete before anything behind the camera loads.
+      const entryAngleRef = initialAngle ?? scene3d.entryAngle + 0.35;
+      const priorityUrls = [...scene3d.frames]
+        .sort(
+          (a, b) => angleDistance(a.angle, entryAngleRef) - angleDistance(b.angle, entryAngleRef),
+        )
+        .slice(0, FRAME_TEXTURE_PRIORITY_COUNT)
+        .map((frame) => frame.imageUrl);
+      const prioritySet = new Set(priorityUrls);
+      let priorityOutstanding = priorityUrls.length;
       const reportReady = () => {
-        if (readyReported || pendingFrameTextures.size > 0) return;
+        if (readyReported) return;
         readyReported = true;
         cbRef.current.onReady();
+      };
+      const settlePriority = () => {
+        if (priorityOutstanding <= 0) reportReady();
+      };
+      // Safety net: never let a hung request hold the loading veil.
+      const readyFallback = window.setTimeout(reportReady, FRAME_TEXTURE_READY_TIMEOUT_MS);
+      /** Bounded worker pool over the artwork queue. */
+      const texQueue: Array<() => void> = [];
+      let texActive = 0;
+      const pumpTexQueue = () => {
+        while (texActive < FRAME_TEXTURE_CONCURRENCY && texQueue.length > 0) {
+          const start = texQueue.shift();
+          if (start) start();
+        }
+      };
+      const enqueueTexLoad = (start: () => void) => {
+        texQueue.push(start);
+        pumpTexQueue();
       };
       const artW = HALLWAY_FRAME_W - 0.16;
       const artH = HALLWAY_FRAME_H - 0.18;
@@ -922,33 +978,48 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
         );
         let tex = texCache.get(frame.imageUrl);
         if (!tex) {
-          tex = track(
-            texLoader.load(
-              frame.imageUrl,
-              (loaded) => {
-                applyCoverFit(loaded, artTargetAspect);
-                artMat.needsUpdate = true;
-                pendingFrameTextures.delete(frame.imageUrl);
-                reportReady();
-                requestRender();
-              },
-              undefined,
-              () => {
-                /* keep blank cream surface gracefully if a texture fails to fetch */
-                pendingFrameTextures.delete(frame.imageUrl);
-                reportReady();
-              },
-            ),
-          );
-          tex.colorSpace = THREE.SRGBColorSpace;
-          tex.anisotropy = maxAniso;
-          tex.minFilter = THREE.LinearMipmapLinearFilter;
-          tex.magFilter = THREE.LinearFilter;
-          texCache.set(frame.imageUrl, tex);
+          const isPriority = prioritySet.has(frame.imageUrl);
+          const settledForFrame = () => {
+            pendingFrameTextures.delete(frame.imageUrl);
+            if (!isPriority) return;
+            priorityOutstanding -= 1;
+            settlePriority();
+          };
+          enqueueTexLoad(() => {
+            texActive += 1;
+            tex = track(
+              texLoader.load(
+                frame.imageUrl,
+                (loaded) => {
+                  applyCoverFit(loaded, artTargetAspect);
+                  artMat.needsUpdate = true;
+                  settledForFrame();
+                  texActive -= 1;
+                  pumpTexQueue();
+                  requestRender();
+                },
+                undefined,
+                () => {
+                  /* keep blank cream surface gracefully if a texture fails to fetch */
+                  settledForFrame();
+                  texActive -= 1;
+                  pumpTexQueue();
+                },
+              ),
+            );
+            const queued = tex;
+            queued.colorSpace = THREE.SRGBColorSpace;
+            queued.anisotropy = maxAniso;
+            queued.minFilter = THREE.LinearMipmapLinearFilter;
+            queued.magFilter = THREE.LinearFilter;
+            texCache.set(frame.imageUrl, queued);
+            artMat.map = queued;
+            artMat.needsUpdate = true;
+          });
         } else if (tex.image) {
           applyCoverFit(tex, artTargetAspect);
         }
-        artMat.map = tex;
+        if (tex) artMat.map = tex;
 
         const art = new THREE.Mesh(artGeo, artMat);
         art.position.set(0, HALLWAY_FRAME_Y, 0.052);
@@ -1915,6 +1986,8 @@ export const StudioHallway3D = forwardRef<StudioHallwayHandle, StudioHallway3DPr
       return () => {
         disposed = true;
         wakeRef.current = null;
+        window.clearTimeout(readyFallback);
+        texQueue.length = 0;
         if (rafId) cancelAnimationFrame(rafId);
         if (breathTimer !== null) window.clearTimeout(breathTimer);
         if (birdWakeTimer !== null) window.clearInterval(birdWakeTimer);
