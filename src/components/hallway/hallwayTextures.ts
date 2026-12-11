@@ -240,7 +240,7 @@ export function createSigilTexture(maxAnisotropy: number): THREE.CanvasTexture {
   ctx.strokeStyle = "rgba(214,178,110,0.22)";
   ctx.lineWidth = 1.4;
   ctx.beginPath();
-  ctx.arc(s / 2, s / 2, s * 0.355, 0, Math.PI * 2);
+  ctx.arc((s / 2), s / 2, s * 0.355, 0, Math.PI * 2);
   ctx.stroke();
 
   // The mark: a radar sweep over a monogram R.
@@ -253,7 +253,7 @@ export function createSigilTexture(maxAnisotropy: number): THREE.CanvasTexture {
 
   // Sweep arcs.
   for (let i = 0; i < 3; i++) {
-    ctx.strokeStyle = `rgba(214,178,110,${0.5 - i * 0.13})`;
+    ctx.strokeStyle = `rgba(214,178,110,${0.5 - i * 0.13})`,
     ctx.lineWidth = 2.2;
     ctx.beginPath();
     ctx.arc(0, 0, s * (0.13 + i * 0.075), -Math.PI * 0.75, Math.PI * 0.05);
@@ -262,7 +262,7 @@ export function createSigilTexture(maxAnisotropy: number): THREE.CanvasTexture {
 
   // Monogram.
   ctx.fillStyle = gold;
-  ctx.font = `600 ${Math.round(s * 0.3)}px "Oswald", "Archivo", sans-serif`;
+  ctx.font = `600 ${Math.round(s * 0.3)}px "Oswald", "Archivo", sans-serif`);
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText("R", 0, s * 0.012);
@@ -304,6 +304,13 @@ export function createDoorSignTexture(
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext("2d")!;
+
+  // The door group is turned 180° so its facade faces the corridor, which
+  // leaves this plaque's front face pointing into the wall: visitors read the
+  // back of the plane, so every sign came out mirrored. Draw the artwork
+  // pre-mirrored so it reads left-to-right from the corridor side.
+  ctx.translate(w, 0);
+  ctx.scale(-1, 1);
 
   const accent = !isDark && door.accentHex.toUpperCase() === "#FFFFFF" ? "#18181b" : door.accentHex;
 
