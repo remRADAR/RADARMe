@@ -5,6 +5,7 @@ import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { ROOMS } from "@/config/environment/rooms";
 import type { Destination, EnvironmentRoom, RoomId } from "@/config/environment/types";
 import { useTheme } from "@/lib/theme";
+import { createRoomTextureQueue } from "./roomTextureQueue";
 
 /**
  * RegistryRoomStage — the L1 environment layer, rendered from data.
@@ -198,6 +199,16 @@ function RegistryRoomGL({ room }: { room: EnvironmentRoom }) {
 
     const loadedTextures: THREE.Texture[] = [wallTex, floorTex];
 
+    // Room artwork streams through the same bounded priority queue the hallway
+    // uses: at most 4 requests in flight, nearest exhibits first, the rest
+    // behind the visible scene. Previously every wall mark fired at once.
+    const texQueue = createRoomTextureQueue();
+    const texLoader = new THREE.TextureLoader();
+    // The visitor's resting eye position, which the entry glide settles at.
+    const EYE_X = 0;
+    const EYE_Z = 3.35;
+    const distanceToEye = (x: number, z: number) => Math.hypot(x - EYE_X, z - EYE_Z);
+
     // ---- Materials ----
     const wallMat = new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.95 });
     const floorMat = new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.98 });
@@ -277,6 +288,12 @@ function RegistryRoomGL({ room }: { room: EnvironmentRoom }) {
     const clampZ = (z: number) => Math.max(-6.4, Math.min(5, z));
     const clampX = (x: number) => Math.max(-5.4, Math.min(5.4, x));
 
+    // Every billboard in a room shows the same brand mark, so collect the faces
+    // and fetch that one image once instead of once per hotspot.
+    const billboardFaces: THREE.MeshStandardMaterial[] = [];
+    let nearestBillboardX = 0;
+    let nearestBillboardDist = Infinity;
+
     room.hotspots.forEach((hs, index) => {
       const dest: Destination | undefined = hs.destinationId
         ? room.destinations.find((d) => d.id === hs.destinationId)
@@ -319,21 +336,15 @@ function RegistryRoomGL({ room }: { room: EnvironmentRoom }) {
         scene.add(group);
 
         // Brand mark on the billboard face, when the registry supplies one.
+        // The load itself is queued once, after every hotspot is placed.
         const logoRef = room.assets.logos?.[0];
         if (logoRef) {
-          new THREE.TextureLoader().load(
-            logoRef.src,
-            (tex) => {
-              tex.colorSpace = THREE.SRGBColorSpace;
-              faceMat.map = tex;
-              faceMat.color.set(day ? 0xffffff : 0xe8e2d6);
-              faceMat.emissiveIntensity = 0;
-              faceMat.needsUpdate = true;
-              loadedTextures.push(tex);
-            },
-            undefined,
-            () => {},
-          );
+          billboardFaces.push(faceMat);
+          const d = distanceToEye(clampX(hs.position.x), -6.9);
+          if (d < nearestBillboardDist) {
+            nearestBillboardDist = d;
+            nearestBillboardX = clampX(hs.position.x);
+          }
         }
 
         const exhibit: Exhibit = {
@@ -421,6 +432,36 @@ function RegistryRoomGL({ room }: { room: EnvironmentRoom }) {
       hoverables.push(artifact, plinth);
       exhibits.push(exhibit);
     });
+
+    // One queued fetch for the room's brand mark, applied to every billboard.
+    // Priority keyed on the nearest billboard, so the wall the visitor opens on
+    // completes first and the rest streams in behind the visible scene.
+    const brandLogoRef = room.assets.logos?.[0];
+    if (brandLogoRef && billboardFaces.length > 0) {
+      texQueue.enqueue({
+        key: `room-brand-logo-${brandLogoRef.src}`,
+        distance: nearestBillboardDist === Infinity ? 0 : nearestBillboardDist,
+        start: (done) => {
+          texLoader.load(
+            brandLogoRef.src,
+            (tex) => {
+              tex.colorSpace = THREE.SRGBColorSpace;
+              for (const mat of billboardFaces) {
+                mat.map = tex;
+                mat.color.set(day ? 0xffffff : 0xe8e2d6);
+                mat.emissiveIntensity = 0;
+                mat.needsUpdate = true;
+              }
+              loadedTextures.push(tex);
+              done();
+            },
+            undefined,
+            () => done(),
+          );
+        },
+      });
+      void nearestBillboardX;
+    }
 
     // ---- Entry glide: door opens, you walk in, it shuts behind you ----
     const ENTRY_MS = reducedMotion ? 0 : 2600;
@@ -603,6 +644,8 @@ function RegistryRoomGL({ room }: { room: EnvironmentRoom }) {
 
     return () => {
       disposed = true;
+      // Stop the pool: queued loads never start, in-flight ones are ignored.
+      texQueue.cancel();
       cancelAnimationFrame(frameId);
       domEl.removeEventListener("pointerdown", onPointerDown);
       window.removeEventListener("pointermove", onPointerMove);
