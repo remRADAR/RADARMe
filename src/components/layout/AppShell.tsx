@@ -60,7 +60,11 @@ function StudioAppFrame({ children }: { children: ReactNode }) {
 
   const isHallwayHome = pathname === "/";
   const isFullBleedRoute =
-    isHallwayHome || pathname === "/radarmusic" || pathname === "/media" || pathname === "/market";
+    isHallwayHome ||
+    pathname === "/remradar" ||
+    pathname === "/radarmusic" ||
+    pathname === "/media" ||
+    pathname === "/market";
   const isDaylight = theme === "light";
 
   useEffect(() => {

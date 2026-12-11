@@ -81,7 +81,7 @@ function ErrorComponent({ error, reset }: { error: unknown; reset: () => void })
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   // Preserve arbitrary query parameters used by previews, E2E checks, and integrations.
   validateSearch: (search) => search,
-  head: () => ({
+  head: ({ matches }) => ({
     meta: [
       { charSet: "utf-8" },
       {
@@ -135,7 +135,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         href: "https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&family=DM+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400..500;1,6..72,400&family=Oswald:wght@500;600&family=Space+Mono:wght@400;700&display=swap",
       },
       { rel: "manifest", href: "/manifest.webmanifest" },
-      { rel: "canonical", href: "https://remradar-radarme.remradar.workers.dev/" },
+      ...(matches.some((match) => String(match.routeId) === "/remradar")
+        ? []
+        : [{ rel: "canonical", href: "https://remradar-radarme.remradar.workers.dev/" }]),
       // App identity: the STAY AKTIV mark is the official icon.
       {
         rel: "preload",
