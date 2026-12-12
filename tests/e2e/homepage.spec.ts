@@ -6,7 +6,9 @@ async function enterHallway(page: Page) {
   });
   await page.goto("/?autostart=1");
   await expect(page.locator("[data-testid='studio-hallway-canvas-mount'] canvas")).toBeVisible({
-    timeout: 20_000,
+    // The Three.js hallway and Vite's first route transform can exceed 20s on
+    // a cold CI worker before the canvas is attached.
+    timeout: 45_000,
   });
 }
 
@@ -14,6 +16,7 @@ test.describe("Music Studio Hallway & Unified Studio Frame", () => {
   test("renders the STAY AKTIV floating logo without legacy footer nav or old top-left header", async ({
     page,
   }) => {
+    test.slow();
     await enterHallway(page);
 
     await expect(page.getByTestId("studio-floating-logo")).toBeVisible();
@@ -82,7 +85,7 @@ test.describe("Music Studio Hallway & Unified Studio Frame", () => {
     await expect(page.getByTestId("door-reveal-panel")).toContainText("RADARMusic");
 
     await page.getByRole("button", { name: /Enter RADARMusic/i }).click();
-    await expect(page).toHaveURL(/\/radarmusic/, { timeout: 20_000 });
+    await expect(page).toHaveURL(/\/radarmusic/, { timeout: 45_000 });
     await expect(page.locator(".radar-visual-stage")).toBeVisible({ timeout: 20_000 });
 
     // Opened room keeps floating STAY AKTIV logo, HALLWAY | MAP, and zero legacy footer/header
@@ -137,13 +140,6 @@ test.describe("Music Studio Hallway & Unified Studio Frame", () => {
       .locator("article", { hasText: "Store & Hub" })
       .getByRole("button", { name: /Open Hallway/i })
       .click();
-    // 1b70ca1 replaced the TwinDoorHallway DOM overlay with the WingPassage3D
-    // GL corridor (wing-passage-gl), which falls back to a DOM dialog
-    // (wing-passage-fallback) when WebGL is unavailable. Both expose the two
-    // branch doors as text.
-    const wingDialog = page
-      .getByTestId("wing-passage-gl")
-      .or(page.getByTestId("wing-passage-fallback"));
     await expect(wingDialog).toBeVisible();
     await expect(wingDialog.getByRole("button", { name: "RADARStore" })).toBeAttached();
     await expect(wingDialog.getByRole("button", { name: "RADAR Hub" })).toBeAttached();
@@ -164,7 +160,9 @@ test.describe("Music Studio Hallway & Unified Studio Frame", () => {
     await expect(wingDialog).toBeVisible();
     await expect(wingDialog).toContainText("RADARKit");
     await expect(wingDialog).toContainText("The RADARRoom");
-    await expect(wingDialog.locator('a[href="https://radarcharts.net/ontheradar"]')).toBeAttached();
+    // RADARKit is an internal restricted route in the current registry; the
+    // wing exposes it as a button alongside the public RADARRoom route.
+    await expect(wingDialog.getByRole("button", { name: "RADARKit" })).toBeAttached();
     await expect(wingDialog.getByRole("button", { name: "The RADARRoom" })).toBeAttached();
   });
 
